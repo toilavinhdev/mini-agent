@@ -85,10 +85,8 @@ Chỉ ghi ở đây các quyết định nhỏ phát sinh trong quá trình làm
 
 ## 4. Trạng thái working tree
 
-Sạch sau commit Phase 4 (MVP). Thêm mới trong Phase 4: `src/ui/{index,render,repl,cli}.ts`,
-`vitest.config.ts`, `examples/demo-project/**`, `examples/mini-agent.config.json`,
-`test/unit/ui.test.ts`, `test/integration/cli.test.ts`; cập nhật `src/index.ts`,
-`src/agent/{events,loop}.ts`, `README.md`, `docs/status.md`.
+Sạch sau commit bổ sung comment. Toàn bộ file `src/**` và helper trong `test/**` đã có
+comment/summary tiếng Việt theo quy ước mới; cập nhật `AGENTS.md` và `docs/status.md`.
 
 ## 5. Handoff cho session sau
 
@@ -110,3 +108,4 @@ Sạch sau commit Phase 4 (MVP). Thêm mới trong Phase 4: `src/ui/{index,rende
 | 2026-12-16 | Phase 2: workspace path safety/ignore/glob, file tools (read/list/find/grep/write/edit), bash tool (timeout/process group/abort), integration test edit+bash | T2.1–T2.6 Done; 58 test pass; build/lint/format:check pass | `src/workspace/**`, `src/tools/{files,bash,index}.ts`, `test/unit/{workspace,files-tools,bash}.test.ts`, `test/integration/tools-integration.test.ts`, `AGENTS.md`, `docs/status.md` |
 | 2026-12-16 | Phase 3: permission engine + rules, executor approval flow, diff preview redacted, secret redaction utilities, path confinement tests, abort during tool | T3.1–T3.6 Done; 72 test pass; build/lint/format:check pass | `src/permission/index.ts`, `src/tools/diff.ts`, `src/logging/index.ts`, `src/tools/{types,executor,files,index}.ts`, `src/config/schema.ts`, `test/unit/{permission,logging}.test.ts`, `test/unit/*`, `test/helpers.ts`, `AGENTS.md`, `docs/status.md` |
 | 2026-12-16 | Phase 4: CLI REPL, event renderer, permission prompt, Ctrl+C handling, CLI wiring, demo project + scripted demo test, README usage + sample config | T4.1–T4.6 Done; MVP hoàn thành; 81 test pass; build/lint/format:check pass | `src/ui/**`, `src/index.ts`, `src/agent/{events,loop}.ts`, `vitest.config.ts`, `examples/**`, `test/unit/ui.test.ts`, `test/integration/cli.test.ts`, `README.md`, `docs/status.md` |
+| 2026-12-16 | Bổ sung quy ước comment tiếng Việt vào AGENTS.md; thêm summary cho toàn bộ function/class/method trong `src/**`, comment theo nhịp logic, comment sâu cho phần khó; thêm summary cho helper test | Comment đã cập nhật toàn bộ; 81 test pass; build/lint/format:check pass | `AGENTS.md`, `docs/status.md`, `src/**/*.ts`, `test/helpers.ts`, `test/unit/*.test.ts`, `test/integration/cli.test.ts` |

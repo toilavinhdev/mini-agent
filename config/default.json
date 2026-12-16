@@ -1,0 +1,35 @@
+{
+  "model": {
+    "provider": "anthropic",
+    "baseUrl": "https://api.deepseek.com/anthropic",
+    "name": "deepseek-chat",
+    "apiKeyEnv": "DEEPSEEK_API_KEY",
+    "maxTokens": 8192,
+    "pricing": {
+      "inputPerMillionUsd": 0.27,
+      "outputPerMillionUsd": 1.10
+    }
+  },
+  "limits": {
+    "maxStepsPerTurn": 25,
+    "maxCostPerTurnUsd": 0.10,
+    "maxCostPerSessionUsd": 1.00,
+    "maxTokensContext": 100000,
+    "maxToolOutputBytes": 12288,
+    "bashTimeoutMs": 30000,
+    "bashMaxTimeoutMs": 120000,
+    "repeatDetectionThreshold": 3,
+    "maxGrepMatches": 200,
+    "maxFindResults": 200,
+    "maxListEntries": 500
+  },
+  "permissions": {
+    "defaults": {
+      "read": "allow",
+      "write": "ask",
+      "exec": "ask",
+      "network": "deny"
+    },
+    "rules": []
+  }
+}

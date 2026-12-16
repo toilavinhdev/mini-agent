@@ -1,0 +1,105 @@
+# Trạng thái công việc
+
+Nguồn duy nhất theo dõi tiến độ. Định nghĩa task và tiêu chí nghiệm thu (AC) nằm ở
+`docs/plan.md` mục 5; file này chỉ ghi trạng thái, quyết định phát sinh và handoff.
+
+- Cập nhật lần cuối: 2026-12-16
+- Người cập nhật: session khởi tạo tài liệu
+
+## 1. Tổng quan
+
+| Hạng mục | Giá trị |
+|---|---|
+| Mốc hiện tại | MVP (P0) — giai đoạn planning xong, chưa viết code |
+| Giai đoạn | Giai đoạn 0 — Khung dự án (chưa bắt đầu) |
+| Task hoàn thành | T0.1 (chốt Q1–Q13) |
+| Task đang làm | Không có |
+| Task tiếp theo | T0.2 — khởi tạo `package.json`, `tsconfig` strict, ESLint/Prettier, vitest |
+| Blocker | Không có blocker code. Repo GitHub `toilavinhdev/mini-agent` chưa tồn tại nên chưa push được (chưa cần cho giai đoạn 0) |
+| Git | Repo local nhánh `master`, chưa có commit; toàn bộ file đang untracked; remote `origin` đã trỏ `git@github.com:toilavinhdev/mini-agent.git` |
+
+## 2. Bảng trạng thái công việc
+
+Quy ước: `Todo` → `In Progress` → `Done` (hoặc `Blocked`). Chỉ đánh `Done` khi AC trong
+`docs/plan.md` mục 5 đã được kiểm chứng (test/build/lint hoặc bằng chứng cụ thể).
+
+| GĐ | Task | Nội dung | Trạng thái | Ghi chú |
+|---|---|---|---|---|
+| 0 | T0.1 | Chốt câu hỏi mở, cập nhật quyết định | Done | Q1–Q13 đã chốt (`docs/plan.md` mục 9) |
+| 0 | T0.2 | `package.json`, `tsconfig` strict, ESLint/Prettier, vitest | Todo | **Next** |
+| 0 | T0.3 | `config/default.json` + schema zod + loader gộp tầng | Todo | Đã có sẵn `config/default.json` |
+| 0 | T0.4 | Cấu trúc thư mục + module rỗng theo 3.1 | Todo | |
+| 0 | T0.5 | CI: build + test + lint | Todo | |
+| 1 | T1.1 | `model/`: kiểu trung lập + `FakeModelClient` | Todo | |
+| 1 | T1.2 | `tools/`: registry + executor + `echo` tool | Todo | |
+| 1 | T1.3 | `agent/loop`: vòng lặp, context, dừng khi end/limit/abort | Todo | |
+| 1 | T1.4 | Xử lý lỗi validate/execute/unknown tool | Todo | |
+| 1 | T1.5 | Giới hạn bước + phát hiện lặp (N=3) | Todo | |
+| 1 | T1.6 | Event stream | Todo | |
+| 1 | T1.7 | Nối config vào loop + `usage/cost` | Todo | |
+| 1 | T1.8 | Adapter Anthropic Messages API (DeepSeek `/anthropic`) | Todo | Cần smoke test thật khi có key |
+| 2 | T2.1 | `workspace/`: root, path an toàn, ignore | Todo | |
+| 2 | T2.2 | `read_file`, `list_dir`, `find_files`, `grep` | Todo | |
+| 2 | T2.3 | `write_file`, `edit_file` (khớp duy nhất) | Todo | |
+| 2 | T2.4 | `bash`: timeout, kill process group, capture output | Todo | |
+| 2 | T2.5 | Truncate output + ghi chú cho model | Todo | |
+| 2 | T2.6 | Test tích hợp sửa file + chạy `bash` kiểm tra | Todo | |
+| 3 | T3.1 | Permission engine + rule matching | Todo | |
+| 3 | T3.2 | Nối executor với permission; `ask` không callback ⇒ deny | Todo | |
+| 3 | T3.3 | Preview diff/nội dung trong `permission_request` | Todo | |
+| 3 | T3.4 | Path confinement cho toàn bộ thao tác file | Todo | |
+| 3 | T3.5 | Redaction secret + system prompt chống prompt-injection | Todo | |
+| 3 | T3.6 | Abort giữa tool đang chạy | Todo | |
+| 4 | T4.1 | REPL `readline`: nhập yêu cầu, render event, hiển thị cost | Todo | |
+| 4 | T4.2 | Prompt permission trên terminal (y/n, preview) | Todo | |
+| 4 | T4.3 | Ctrl+C: hủy turn; lần 2 khi idle thoát | Todo | |
+| 4 | T4.4 | Lệnh `/help`, `/exit` | Todo | |
+| 4 | T4.5 | Kịch bản demo: repo mẫu có lỗi → sửa → chạy test | Todo | |
+| 4 | T4.6 | Tài liệu sử dụng + cấu hình mẫu | Todo | |
+| 5 | T5.1 | Stream + retry/backoff + phân loại lỗi provider | Todo | V1 |
+| 5 | T5.2 | Context: ngưỡng, lược bỏ tool result cũ, tóm tắt | Todo | V1 |
+| 5 | T5.3 | Session lưu/mở/tách nhánh (JSONL) | Todo | V1 |
+| 5 | T5.4 | Workspace info + đọc file chỉ dẫn dự án | Todo | V1 |
+| 5 | T5.5 | Todo list + plan mode | Todo | V1 |
+| 5 | T5.6 | Chạy test/build/lint sau khi sửa | Todo | V1 |
+| 5 | T5.7 | Checkpoint/rollback file agent ghi/sửa | Todo | V1 |
+| 5 | T5.8 | Lệnh CLI: xóa, tóm tắt, chọn model, xem chi phí | Todo | V1 |
+| 5 | T5.9 | Log JSONL đầy đủ + redaction | Todo | V1 |
+| 5 | T5.10 | Bộ eval + runner + chỉ số (mục 8) | Todo | V1 |
+| — | V2 | MCP, skill, hook, subagent, web tool, memory, non-interactive | Todo | Chưa chia task chi tiết |
+
+## 3. Quyết định phát sinh
+
+Quyết định kiến trúc/công nghệ chính thức nằm ở `docs/plan.md` mục 4, 6, 9.
+Chỉ ghi ở đây các quyết định nhỏ phát sinh trong quá trình làm việc:
+
+| Ngày | Quyết định | Lý do |
+|---|---|---|
+| 2026-12-16 | Không ghi `[TASK_ID]`/`[NO-TICKET]` trong commit; repo không có ticket | Yêu cầu người dùng |
+| 2026-12-16 | Theo dõi tiến độ trong `docs/status.md`, không nhân bản định nghĩa task | Tránh lệch với `docs/plan.md` |
+
+## 4. Trạng thái working tree
+
+Chưa stage, chưa commit:
+
+- `AGENTS.md`
+- `README.md`
+- `.gitignore`
+- `config/default.json`
+- `docs/spec.md`
+- `docs/plan.md`
+- `docs/status.md`
+
+## 5. Handoff cho session sau
+
+1. Đọc `AGENTS.md`, `docs/spec.md`, `docs/plan.md` (ít nhất mục 1–5, 9), rồi đọc file này.
+2. Kiểm tra mục 1 và 2 để biết task hiện tại; nếu có `In Progress`, tiếp tục task đó.
+3. Task kế tiếp: **T0.2** — `package.json`, `tsconfig` strict, ESLint/Prettier, vitest.
+4. Chưa có API key/package; không cần gọi mạng cho giai đoạn 0.
+5. Sau khi làm xong task: cập nhật bảng trạng thái, ghi session log, cập nhật mục 4–5.
+
+## 6. Session log
+
+| Ngày | Tóm tắt | Kết quả | File thay đổi |
+|---|---|---|---|
+| 2026-12-16 | Đọc spec, sinh tài liệu kế hoạch/kiến trúc/công nghệ/ADR/câu hỏi mở; gộp thành `docs/plan.md`; chốt Q1–Q13; tạo `config/default.json`, `README.md`, `AGENTS.md`, `docs/status.md`; init git local | Planning xong; chưa commit | Tất cả file docs/config hiện có |

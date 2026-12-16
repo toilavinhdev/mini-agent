@@ -25,6 +25,9 @@ const modelSchema = z
     baseUrl: urlSchema,
     name: z.string().min(1),
     apiKeyEnv: z.string().min(1),
+    // Có thể đặt API key trực tiếp trong config user/project (đã gitignore/ngoài repo);
+    // biến môi trường tên `apiKeyEnv` vẫn được ưu tiên hơn nếu có.
+    apiKey: z.string().min(1).optional(),
     maxTokens: z.number().int().positive(),
     // Retry cho lỗi tạm thời của provider (mạng/quá tải/rate limit).
     maxRetries: z.number().int().nonnegative(),

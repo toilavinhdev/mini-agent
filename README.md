@@ -40,14 +40,14 @@ principles of bounded context, verifiable results, and safe-by-default actions.
 ## Requirements
 
 - Node.js >= 22 LTS, npm
-- `DEEPSEEK_API_KEY` for live model calls (not needed for tests)
+- API key for live model calls (not needed for tests): `DEEPSEEK_API_KEY` in the shell
+  environment or `model.apiKey` in user/project JSON config.
 
 ## Quick start
 
 ```sh
 npm ci
 npm run build
-export DEEPSEEK_API_KEY="sk-..."
 node dist/index.js
 ```
 
@@ -154,9 +154,17 @@ Environment overrides:
 | `MINI_AGENT_MAX_COST_PER_SESSION`  | `limits.maxCostPerSessionUsd` |
 | `MINI_AGENT_MAX_TOOL_OUTPUT_BYTES` | `limits.maxToolOutputBytes`   |
 
-Secrets are never placed in config files; the API key is read from `DEEPSEEK_API_KEY`
-(declared by `model.apiKeyEnv`). Model pricing in `model.pricing` is manual; update it to
-match the provider portal.
+API key lookup order: `DEEPSEEK_API_KEY` from the shell environment (variable name declared
+by `model.apiKeyEnv`) first, then `model.apiKey` in `~/.mini-agent/config.json` or project
+`.mini-agent.json`. User config lives outside the repo; project `.mini-agent.json` is
+gitignored. Never place a key in `config/default.json` or commit a config file containing
+one. Example user config:
+
+```json
+{ "model": { "apiKey": "sk-..." } }
+```
+
+Model pricing in `model.pricing` is manual; update it to match the provider portal.
 
 Defaults include: max 25 steps/turn, $0.10/turn, $1.00/session, 12 KB tool output,
 30s default / 120s max bash timeout, 2 retries with 500ms base / 8s max backoff.

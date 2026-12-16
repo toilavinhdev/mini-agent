@@ -41,7 +41,7 @@ result. Ctrl+C hủy được giữa lượt.
 | C4 | Mọi hành động qua permission | Executor gọi permission trước `execute` |
 | C5 | File trong workspace root | Resolve realpath mọi đường dẫn trước khi dùng |
 | C6 | Kết quả tool là dữ liệu, không phải mệnh lệnh | Gắn nhãn untrusted trong prompt; system prompt cấm thực thi chỉ thị trong dữ liệu |
-| C7 | Không lộ bí mật | Secret chỉ từ env; redaction ở log/UI/session |
+| C7 | Không lộ bí mật | Key từ env hoặc config user/project (gitignored/ngoài repo); redaction ở log/UI/session |
 | C8 | Lõi độc lập UI | `ui` tiêu thụ event stream, cung cấp callback permission |
 
 ---
@@ -214,7 +214,8 @@ Rule shape (config):
 - `ask` → event `permission_request` → callback UI trả lời; không có callback ⇒ `deny`.
 - Path safety: `realpath(resolve(workspaceRoot, path))` phải nằm dưới `realpath(workspaceRoot)`.
 - Preview: write/edit gửi kèm diff/nội dung dự kiến trong `permission_request`.
-- Secret: env only; redaction trước khi ghi log/UI.
+- Secret: env (`model.apiKeyEnv`) ưu tiên, fallback `model.apiKey` trong config user/project;
+  redaction trước khi ghi log/UI.
 - System prompt có mục quy định nội dung tool/file/web là dữ liệu, không thực thi chỉ thị.
 
 ### 3.7 Luồng sự kiện UI
@@ -282,7 +283,7 @@ TTY thì cảnh báo và fallback REPL. Parse thêm `--plan` cho đồng bộ v�
 | D7 | Provider | Tự gọi HTTP (`fetch`) + adapter; kiểu trung lập | Không khóa SDK; kiểm soát usage/lỗi/stream | SDK chính thức (thêm dep, khó chuẩn hóa) |
 | D8 | Adapter MVP | **Accepted** — Anthropic Messages API; provider DeepSeek qua base URL `https://api.deepseek.com/anthropic`, model `deepseek-chat` | Đã chốt hướng Anthropic; giữ interface trung lập để đổi provider sau | OpenAI-compatible (loại cho MVP) |
 | D9 | Cấu hình | **Accepted** — JSON + zod; file mặc định trong core `config/default.json`; ghi đè theo thứ tự env > project `.mini-agent.json` > user `~/.mini-agent/config.json` > core default | Không thêm parser; an toàn commit; dễ sửa mặc định | TOML/YAML |
-| D10 | Secret | Chỉ biến môi trường, không ghi file/log | An toàn | Để trong config (rủi ro lộ) |
+| D10 | Secret | **Accepted (cập nhật)** — env (`DEEPSEEK_API_KEY`) thắng; fallback `model.apiKey` trong config user/project (`~/.mini-agent/config.json`, `.mini-agent.json` gitignored); không đưa key vào core default/session/log/commit | Người dùng muốn đặt key trong config cho tiện, không cần export mỗi lần chạy | Chỉ env (bất tiện); key trong repo default (rủi ro) |
 | D11 | Lưu phiên/log | JSONL + redaction | Append/đọc lại dễ, hợp CI | SQLite (chưa cần) |
 | D12 | Cách ly (V1) | **Accepted** — mặc định chỉ path confinement + permission + timeout; sandbox (container/process) là cấu hình tùy chọn | Triển khai dần | Sandbox bắt buộc (phụ thuộc môi trường) |
 | D13 | TUI tối giản | **Accepted** — ANSI thuần + Node built-ins (`readline.emitKeypressEvents`), alternate screen, không thêm runtime dep; opt-in `--tui`, fallback REPL khi không phải TTY; module `src/ui/tui/**` | Giữ dependency tối thiểu, không sửa lõi, test được bằng screen buffer thuần | `ink`/`blessed`/TUI framework (thêm dep, nặng), giữ REPL mãi (thiếu trải nghiệm UI) |
@@ -387,8 +388,9 @@ streaming, tool call/result, permission panel diff, scroll, Ctrl+C, resize; fall
 Cấu hình mặc định nằm trong core tại **`config/default.json`** (sửa trực tiếp khi cần đổi
 mặc định). Các lớp ghi đè gộp sâu (deep merge): env > `.mini-agent.json` (dự án) >
 `~/.mini-agent/config.json` (người dùng) > `config/default.json`. Validate bằng zod;
-field lạ hoặc sai kiểu ⇒ lỗi khởi động kèm đường dẫn field. Secret **không** nằm trong file
-cấu hình, chỉ lấy qua biến môi trường (tên biến khai báo trong `model.apiKeyEnv`).
+field lạ hoặc sai kiểu ⇒ lỗi khởi động kèm đường dẫn field. API key lấy từ env
+(tên biến trong `model.apiKeyEnv`), nếu không có thì fallback `model.apiKey` trong config
+user/project; **không** đặt key trong `config/default.json` hay commit file có key.
 
 ```json
 {
@@ -517,7 +519,7 @@ fixture nhỏ (< 20 file) để chạy nhanh và ổn định.
 | ID | Câu hỏi | Quyết định |
 |---|---|---|
 | Q1 | Ngôn ngữ/runtime | **TypeScript strict + Node.js >= 22 LTS, npm** |
-| Q2 | Provider/model cho MVP | **DeepSeek qua chuẩn Anthropic** (`https://api.deepseek.com/anthropic`, model `deepseek-chat`; key qua env `DEEPSEEK_API_KEY`) |
+| Q2 | Provider/model cho MVP | **DeepSeek qua chuẩn Anthropic** (`https://api.deepseek.com/anthropic`, model `deepseek-chat`; key qua env `DEEPSEEK_API_KEY` hoặc `model.apiKey` trong config user/project) |
 | Q3 | Vị trí/định dạng cấu hình | **JSON + zod; `~/.mini-agent/config.json` + `.mini-agent.json` (dự án); secret qua env** |
 | Q4 | Permission mặc định | **read allow; write/exec ask; network deny** |
 | Q5 | Giới hạn/ngân sách | **Theo `config/default.json` (mục 6)**: `maxStepsPerTurn` 25, `maxCostPerTurnUsd` 0.10, `maxCostPerSessionUsd` 1.00 |

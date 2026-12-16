@@ -32,8 +32,10 @@ user; record new decisions there.
   (`https://api.deepseek.com/anthropic`, model `deepseek-chat`).
 - Config format: JSON validated with zod. Merge order:
   `env > .mini-agent.json (project) > ~/.mini-agent/config.json (user) > config/default.json`.
-- Secrets only from environment (`DEEPSEEK_API_KEY` via `model.apiKeyEnv`); never in config,
-  session, logs, or commits.
+- API key is read from environment (`DEEPSEEK_API_KEY` via `model.apiKeyEnv`) first, then
+  falls back to `model.apiKey` in user config `~/.mini-agent/config.json` or project
+  `.mini-agent.json` (gitignored). Never place keys in `config/default.json`, sessions,
+  logs, or commits.
 - Permission defaults: `read: allow`, `write: ask`, `exec: ask`, `network: deny`.
   `ask` with no interactive UI resolves to `deny`.
 - MVP UI: `node:readline` REPL with basic colors. Full TUI is V1.

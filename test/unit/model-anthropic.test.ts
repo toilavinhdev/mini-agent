@@ -289,10 +289,42 @@ describe("AnthropicModelClient", () => {
     );
   });
 
-  it("creates a client from config and requires the env API key", () => {
+  it("creates a client from env API key or config.model.apiKey fallback", async () => {
     const config = makeTestConfig();
     expect(() => createAnthropicClientFromConfig(config, {})).toThrowError(ModelError);
-    const client = createAnthropicClientFromConfig(config, { DEEPSEEK_API_KEY: "secret" });
-    expect(client).toBeInstanceOf(AnthropicModelClient);
+
+    const configWithKey = makeTestConfig((draft) => {
+      draft.model.apiKey = "config-key-secret";
+    });
+    expect(createAnthropicClientFromConfig(configWithKey, {})).toBeInstanceOf(AnthropicModelClient);
+
+    // Env vẫn thắng config; kiểm tra header thực tế gửi lên mock server.
+    await withServer(
+      (_req, res) => {
+        res.setHeader("content-type", "application/json");
+        res.end(
+          JSON.stringify({
+            content: [{ type: "text", text: "ok" }],
+            stop_reason: "end_turn",
+            usage: { input_tokens: 1, output_tokens: 1 },
+          }),
+        );
+      },
+      async (baseUrl, captured) => {
+        const keyConfig = makeTestConfig((draft) => {
+          draft.model.baseUrl = baseUrl;
+          draft.model.apiKey = "config-key-secret";
+        });
+        const fromConfig = createAnthropicClientFromConfig(keyConfig, {});
+        await fromConfig.complete(makeRequest());
+        expect(captured[0]?.headers["x-api-key"]).toBe("config-key-secret");
+
+        const fromEnv = createAnthropicClientFromConfig(keyConfig, {
+          DEEPSEEK_API_KEY: "env-key-secret",
+        });
+        await fromEnv.complete(makeRequest());
+        expect(captured[1]?.headers["x-api-key"]).toBe("env-key-secret");
+      },
+    );
   });
 });

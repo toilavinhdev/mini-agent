@@ -82,6 +82,20 @@ describe("loadConfig", () => {
     expect(config.model.pricing.inputPerMillionUsd).toBe(0.27);
   });
 
+  it("loads model.apiKey from user/project config with project overriding user", () => {
+    const { home, cwd } = makeWorkspace();
+    writeJson(join(home, ".mini-agent", "config.json"), {
+      model: { apiKey: "user-key-secret" },
+    });
+    writeJson(join(cwd, ".mini-agent.json"), {
+      model: { apiKey: "project-key-secret" },
+    });
+
+    const config = loadConfig({ cwd, homeDir: home, env: {} });
+    expect(config.model.apiKey).toBe("project-key-secret");
+    expect(config.model.maxTokens).toBe(8192);
+  });
+
   it("applies env overrides for model and limits", () => {
     const { home, cwd } = makeWorkspace();
     const config = loadConfig({

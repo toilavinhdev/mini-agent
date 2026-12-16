@@ -440,15 +440,21 @@ export class AnthropicModelClient implements ModelClient {
   }
 }
 
-/** Tạo client từ config, đọc API key từ biến môi trường được khai báo trong `model.apiKeyEnv`. */
+/**
+ * Tạo client từ config: ưu tiên API key trong biến môi trường `model.apiKeyEnv`,
+ * sau đó fallback sang `model.apiKey` trong file config user/project.
+ */
 export function createAnthropicClientFromConfig(
   config: Config,
   env: NodeJS.ProcessEnv = process.env,
   fetchImpl?: FetchLike,
 ): AnthropicModelClient {
-  const apiKey = env[config.model.apiKeyEnv];
+  const apiKey = env[config.model.apiKeyEnv] || config.model.apiKey;
   if (!apiKey) {
-    throw new ModelError("auth", `Missing API key: set ${config.model.apiKeyEnv}`);
+    throw new ModelError(
+      "auth",
+      `Missing API key: set ${config.model.apiKeyEnv} or model.apiKey in config`,
+    );
   }
   return new AnthropicModelClient({
     baseUrl: config.model.baseUrl,

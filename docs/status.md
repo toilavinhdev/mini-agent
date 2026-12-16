@@ -16,7 +16,7 @@ Nguồn duy nhất theo dõi tiến độ. Định nghĩa task và tiêu chí ng
 | Task đang làm | Không có |
 | Task tiếp theo | T0.2 — khởi tạo `package.json`, `tsconfig` strict, ESLint/Prettier, vitest |
 | Blocker | Không có blocker code. Repo GitHub `toilavinhdev/mini-agent` chưa tồn tại nên chưa push được (chưa cần cho giai đoạn 0) |
-| Git | Repo local nhánh `master`, chưa có commit; toàn bộ file đang untracked; remote `origin` đã trỏ `git@github.com:toilavinhdev/mini-agent.git` |
+| Git | Repo local nhánh `master`, commit đầu `0911b3b` (working tree sạch); remote `origin` đã trỏ `git@github.com:toilavinhdev/mini-agent.git`, chưa push |
 
 ## 2. Bảng trạng thái công việc
 
@@ -80,7 +80,7 @@ Chỉ ghi ở đây các quyết định nhỏ phát sinh trong quá trình làm
 
 ## 4. Trạng thái working tree
 
-Chưa stage, chưa commit:
+Sạch (đã commit `0911b3b`). File trong commit đầu:
 
 - `AGENTS.md`
 - `README.md`
@@ -102,4 +102,4 @@ Chưa stage, chưa commit:
 
 | Ngày | Tóm tắt | Kết quả | File thay đổi |
 |---|---|---|---|
-| 2026-12-16 | Đọc spec, sinh tài liệu kế hoạch/kiến trúc/công nghệ/ADR/câu hỏi mở; gộp thành `docs/plan.md`; chốt Q1–Q13; tạo `config/default.json`, `README.md`, `AGENTS.md`, `docs/status.md`; init git local | Planning xong; chưa commit | Tất cả file docs/config hiện có |
+| 2026-12-16 | Đọc spec, sinh tài liệu kế hoạch/kiến trúc/công nghệ/ADR/câu hỏi mở; gộp thành `docs/plan.md`; chốt Q1–Q13; tạo `config/default.json`, `README.md`, `AGENTS.md`, `docs/status.md`; init git local; commit đầu | Planning xong; commit `0911b3b`; chưa push | Tất cả file docs/config hiện có |

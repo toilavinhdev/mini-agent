@@ -256,6 +256,10 @@ stdin/stdout không phải TTY thì báo lỗi yêu cầu TTY (non-interactive c
 - **Event rendering**: tái dùng `AgentEvent` hiện có; streaming `text_delta` cập nhật buffer,
   `model_start/model_retry/context_compacted/tool_call/tool_result/turn_end` cập nhật
   header/status và viewport; giữ nguyên các formatter/redaction đang có.
+- **Markdown tối giản**: render text assistant sang ANSI (`src/ui/tui/markdown.ts`): heading,
+  bullet/numbered list, code fence (indent + màu), blockquote, horizontal rule, bảng markdown,
+  inline code/bold/italic/link. Streaming hiển thị raw rồi thay bằng bản markdown hoàn chỉnh
+  tại `model_end`. Không gồm syntax highlight/markdown đầy đủ.
 - **Permission panel**: `PermissionRequest` hiển thị summary + preview (diff) ngay trên input;
   `y`/`Y` là allow, `n`/`N`/`Esc`/các phím khác là deny; Ctrl+C khi đang hỏi ⇒ deny +
   abort turn; panel không bị output chen vào.
@@ -266,7 +270,8 @@ stdin/stdout không phải TTY thì báo lỗi yêu cầu TTY (non-interactive c
   không sửa lõi `agent/`, `model/`, `tools/`, `permission/`, `workspace/`. REPL
   (`src/ui/repl.ts`, `render.ts`) đã được xóa khỏi codebase.
 - **Không làm ở TUI tối giản**: split pane, mouse, syntax highlight, markdown đầy đủ,
-  editor multi-line, inline image, theme config, non-interactive mode (V2).
+  editor multi-line, inline image, theme config, non-interactive mode (V2). Markdown tối giản
+  đã có ở T6.7 (không phải markdown đầy đủ).
 
 ---
 
@@ -377,11 +382,12 @@ Ký hiệu: `[ ]` chưa làm, `[x]` xong. Mỗi task có tiêu chí nghiệm thu
 | T6.4 | Permission panel: summary + preview diff, `y/Y` allow, `n/Esc` deny, Ctrl+C deny+abort; panel không bị output chen | Test approve/deny/Ctrl+C; file chỉ đổi khi allow; preview redacted |
 | T6.5 | Wiring CLI (`--plan`), reuse session/logger/checkpoint/commands; cleanup terminal khi exit/error | Test wiring với stream giả; manual TTY: chạy demo sửa file, duyệt, rollback, thoát sạch terminal; README cập nhật |
 | T6.6 | Bỏ REPL (`src/ui/repl.ts`, `render.ts`), TUI làm mặc định duy nhất; non-TTY báo lỗi; chuyển command type sang `ui/command.ts` | Test CLI cũ chuyển sang TUI; không còn import/reference REPL; non-TTY reject rõ ràng |
+| T6.7 | Render markdown tối giản sang ANSI trong TUI: heading, list, code fence, quote, rule, table, inline code/bold/italic/link | Test snapshot plain/ANSI; streaming thay raw bằng markdown tại `model_end`; wrap ANSI-aware |
 
 **AC toàn giai đoạn**: `node dist/index.js` chạy TUI trong TTY thật với header/status,
 streaming, tool call/result, permission panel diff, scroll, Ctrl+C, resize; không còn REPL;
 non-TTY báo lỗi; toàn bộ test suite xanh; không thêm runtime dependency; comment tiếng Việt
-theo quy ước.
+theo quy ước. Markdown tối giản hiển thị đúng trong viewport (heading/list/code/table/inline).
 
 ---
 

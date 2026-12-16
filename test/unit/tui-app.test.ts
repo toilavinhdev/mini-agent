@@ -206,6 +206,42 @@ describe("TuiApp", () => {
     expect(text).toContain("cost=$0.0020");
   });
 
+  it("renders streamed assistant text through markdown on model_end", () => {
+    const input = new FakeInput();
+    const output = new FakeOutput();
+    const app = new TuiApp({
+      input,
+      output,
+      width: 80,
+      height: 24,
+      color: false,
+      getHeader: () => header,
+      runTurn: async () => makeTurnResult(),
+    });
+    const markdown = ["# Result", "", "**bold** and `code`", "- item one"].join("\n");
+    app.handleEvent({ type: "turn_start", userInput: "hi" });
+    app.handleEvent({ type: "model_start", step: 1, request: {} as never });
+    app.handleEvent({ type: "text_delta", text: markdown.slice(0, 10) });
+    app.handleEvent({ type: "text_delta", text: markdown.slice(10) });
+    app.handleEvent({
+      type: "model_end",
+      step: 1,
+      streamed: true,
+      response: {
+        text: markdown,
+        toolCalls: [],
+        stopReason: "end",
+        usage: { inputTokens: 10, outputTokens: 5 },
+      },
+    });
+    const screenText = app.getScreenLines().join("\n");
+    expect(screenText).toContain("Result");
+    expect(screenText).toContain("bold and code");
+    expect(screenText).toContain("• item one");
+    expect(screenText).not.toContain("**bold**");
+    expect(screenText).not.toContain("`code`");
+  });
+
   it("scrolls viewport with PgUp/PgDn/Home/End", () => {
     const input = new FakeInput();
     const output = new FakeOutput();

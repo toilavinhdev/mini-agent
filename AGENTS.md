@@ -40,6 +40,8 @@ user; record new decisions there.
   `ask` with no interactive UI resolves to `deny`.
 - UI: TUI tối giản (`src/ui/tui/**`) là giao diện **duy nhất** và mặc định; REPL đã bỏ.
   Nếu stdin/stdout không phải TTY thì báo lỗi (non-interactive cho CI là V2).
+  Text assistant được render markdown tối giản sang ANSI (`src/ui/tui/markdown.ts`),
+  không gồm syntax highlight/markdown đầy đủ.
 - No MCP implementation yet; keep `ToolDef` and the tool registry adapter-friendly.
 - Skills follow the Agent Skills convention (`SKILL.md` with `name`/`description`
   frontmatter + helper scripts); hooks are event-based (`PreToolUse`, `PostToolUse`,

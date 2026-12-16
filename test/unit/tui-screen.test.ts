@@ -41,6 +41,22 @@ describe("TUI screen helpers", () => {
     expect(wrapLine("a\n\nb", 4)).toEqual(["a", "", "b"]);
   });
 
+  it("wraps and fits ANSI-styled lines without counting escape codes", () => {
+    const wrapped = wrapLine("\x1b[1mabcdef\x1b[0m", 4);
+    expect(wrapped).toHaveLength(2);
+    expect(visibleWidth(wrapped[0] ?? "")).toBe(4);
+    expect(visibleWidth(wrapped[1] ?? "")).toBe(2);
+    // eslint-disable-next-line no-control-regex
+    expect((wrapped[0] ?? "").replace(/\x1b\[[0-9;]*m/g, "")).toBe("abcd");
+    // eslint-disable-next-line no-control-regex
+    expect((wrapped[1] ?? "").replace(/\x1b\[[0-9;]*m/g, "")).toBe("ef");
+
+    const fitted = fitLine("\x1b[1mhello world\x1b[0m", 8);
+    expect(visibleWidth(fitted)).toBe(8);
+    // eslint-disable-next-line no-control-regex
+    expect(fitted.replace(/\x1b\[[0-9;]*m/g, "")).toBe("hello w…");
+  });
+
   it("formats header with model, git, plan, cost and context", () => {
     const header = formatHeader(makeState().header);
     expect(header).toContain("model=deepseek-chat");

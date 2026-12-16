@@ -31,7 +31,8 @@ principles of bounded context, verifiable results, and safe-by-default actions.
   detected test/build/lint commands in system prompt
 - **Logging** — redacted JSONL event log for model, tool and permission activity
 - **Terminal UI (default)** — full-screen ANSI TUI with header/status, scrollable viewport,
-  streaming text, approval panel, raw key input, Ctrl+C cancellation, and commands:
+  streaming text, minimal markdown rendering (headings, lists, code blocks, tables, links,
+  inline formatting), approval panel, raw key input, Ctrl+C cancellation, and commands:
   `/help`, `/exit`, `/clear`, `/summarize`, `/model`, `/cost`, `/add`, `/todos`, `/plan`,
   `/rollback`, `/save`, `/sessions`, `/open`, `/branch`
 - **Eval suite** — `npm run eval -- --fake|--live` with E1–E7 tasks and metrics

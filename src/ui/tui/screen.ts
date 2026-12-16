@@ -49,41 +49,120 @@ export const MIN_TUI_WIDTH = 40;
 export const MIN_TUI_HEIGHT = 10;
 export const TUI_SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
-/** Đếm độ rộng hiển thị (bỏ qua mã ANSI) để canh dòng theo cột. */
-export function visibleWidth(text: string): number {
-  // eslint-disable-next-line no-control-regex
-  const plain = text.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "");
-  return Array.from(plain).length;
+// eslint-disable-next-line no-control-regex
+const ANSI_PATTERN = /\x1b\[[0-9;?]*[A-Za-z]/g;
+
+/** Token ANSI hoặc ký tự đơn để đo/wrap mà không tính mã màu vào độ rộng. */
+type AnsiToken = { type: "ansi"; value: string } | { type: "char"; value: string };
+
+/** Tách chuỗi thành token ANSI (zero-width) và ký tự hiển thị. */
+function tokenizeAnsi(text: string): AnsiToken[] {
+  const tokens: AnsiToken[] = [];
+  let lastIndex = 0;
+  for (const match of text.matchAll(ANSI_PATTERN)) {
+    const matchIndex = match.index ?? 0;
+    for (const char of Array.from(text.slice(lastIndex, matchIndex))) {
+      tokens.push({ type: "char", value: char });
+    }
+    tokens.push({ type: "ansi", value: match[0] });
+    lastIndex = matchIndex + match[0].length;
+  }
+  for (const char of Array.from(text.slice(lastIndex))) {
+    tokens.push({ type: "char", value: char });
+  }
+  return tokens;
 }
 
-/** Cắt/pad một dòng thành đúng `width` ký tự hiển thị; dùng dấu … khi bị cắt. */
+/** Cập nhật trạng thái mã màu SGR đang active sau khi gặp token ANSI. */
+function updateActiveAnsi(active: string, ansi: string): string {
+  if (ansi === "\x1b[0m" || ansi === "\x1b[m") {
+    return "";
+  }
+  if (ansi.startsWith("\x1b[") && ansi.endsWith("m")) {
+    return active + ansi;
+  }
+  return active;
+}
+
+/** Đếm độ rộng hiển thị (bỏ qua mã ANSI) để canh dòng theo cột. */
+export function visibleWidth(text: string): number {
+  return Array.from(text.replace(ANSI_PATTERN, "")).length;
+}
+
+/** Cắt/pad một dòng thành đúng `width` ký tự hiển thị, giữ ANSI và dùng dấu … khi bị cắt. */
 export function fitLine(text: string, width: number): string {
   if (width <= 0) {
     return "";
   }
-  const chars = Array.from(text);
-  if (chars.length <= width) {
-    return text + " ".repeat(width - chars.length);
+  const tokens = tokenizeAnsi(text);
+  let visible = 0;
+  let finalActive = "";
+  for (const token of tokens) {
+    if (token.type === "char") {
+      visible += 1;
+    } else {
+      finalActive = updateActiveAnsi(finalActive, token.value);
+    }
+  }
+  if (visible <= width) {
+    // Reset style trước padding để màu không lem sang phần khoảng trắng.
+    const reset = finalActive ? "\x1b[0m" : "";
+    return `${text}${reset}${" ".repeat(width - visible)}`;
   }
   if (width === 1) {
     return "…";
   }
-  return `${chars.slice(0, width - 1).join("")}…`;
+
+  const target = width - 1;
+  let output = "";
+  let kept = 0;
+  let activeAnsi = "";
+  for (const token of tokens) {
+    if (kept >= target) {
+      break;
+    }
+    if (token.type === "ansi") {
+      activeAnsi = updateActiveAnsi(activeAnsi, token.value);
+      output += token.value;
+    } else {
+      output += token.value;
+      kept += 1;
+    }
+  }
+  return `${output}…${activeAnsi ? "\x1b[0m" : ""}`;
 }
 
-/** Wrap một dòng văn bản thành các dòng không vượt quá `width`, giữ dòng trống. */
+/** Wrap một dòng văn bản (có ANSI) thành các dòng không vượt quá `width`, giữ dòng trống. */
 export function wrapLine(text: string, width: number): string[] {
   const safeWidth = Math.max(1, width);
   const result: string[] = [];
   for (const rawLine of text.split("\n")) {
-    const chars = Array.from(rawLine);
-    if (chars.length === 0) {
+    const tokens = tokenizeAnsi(rawLine);
+    if (tokens.length === 0) {
       result.push("");
       continue;
     }
-    for (let index = 0; index < chars.length; index += safeWidth) {
-      result.push(chars.slice(index, index + safeWidth).join(""));
+    let current = "";
+    let count = 0;
+    let activeAnsi = "";
+    let hasVisible = false;
+    for (const token of tokens) {
+      if (token.type === "ansi") {
+        activeAnsi = updateActiveAnsi(activeAnsi, token.value);
+        current += token.value;
+        continue;
+      }
+      if (count >= safeWidth) {
+        // Xuống dòng mềm: đóng style ở dòng cũ và mở lại ở dòng mới.
+        result.push(`${current}${activeAnsi ? "\x1b[0m" : ""}`);
+        current = activeAnsi;
+        count = 0;
+      }
+      current += token.value;
+      count += 1;
+      hasVisible = true;
     }
+    result.push(hasVisible || current.length > 0 ? current : "");
   }
   return result.length > 0 ? result : [""];
 }

@@ -12,6 +12,7 @@ import {
   type KeyAction,
   type TuiKey,
 } from "./keys.js";
+import { renderMarkdown } from "./markdown.js";
 import {
   buildScreen,
   TUI_SPINNER_FRAMES,
@@ -36,6 +37,8 @@ export interface TuiAppOptions {
   getHeader: () => TuiHeaderState;
   commands?: UiCommand[];
   color?: boolean;
+  /** Render markdown cho text assistant (mặc định bật). */
+  markdown?: boolean;
   /** Ghi đè kích thước cho test (mặc định lấy từ output.columns/rows). */
   width?: number;
   height?: number;
@@ -76,6 +79,8 @@ export class TuiApp {
   private closed = false;
   private idleInterrupts = 0;
   private streamLine = "";
+  private streamRawText = "";
+  private streamStartIndex?: number;
   private currentController?: AbortController;
   private pendingPermission?: (decision: ApprovalDecision) => void;
   private startResolve?: () => void;
@@ -197,8 +202,23 @@ export class TuiApp {
     this.outputLines.push(...text.split(/\r?\n/));
   }
 
-  /** Thêm delta stream; tách dòng khi gặp newline. */
+  /** Render text assistant theo markdown (hoặc giữ raw nếu tắt markdown). */
+  private renderAssistantLines(text: string): string[] {
+    if (this.options.markdown === false) {
+      return text.split(/\r?\n/);
+    }
+    return renderMarkdown(text, this.color);
+  }
+
+  /** Thêm delta stream; tách dòng khi gặp newline và nhớ vị trí bắt đầu để thay markdown. */
   private appendStreamDelta(text: string): void {
+    if (text.length === 0) {
+      return;
+    }
+    if (this.streamStartIndex === undefined) {
+      this.streamStartIndex = this.outputLines.length;
+    }
+    this.streamRawText += text;
     for (const char of Array.from(text)) {
       if (char === "\r") {
         continue;
@@ -235,12 +255,22 @@ export class TuiApp {
       case "text_delta":
         this.appendStreamDelta(event.text);
         break;
-      case "model_end":
+      case "model_end": {
         this.flushStreamLine();
-        if (!event.streamed && event.response.text.trim().length > 0) {
-          this.pushText(event.response.text);
+        if (event.streamed) {
+          // Thay các dòng raw đã stream bằng bản render markdown hoàn chỉnh.
+          const start = this.streamStartIndex ?? this.outputLines.length;
+          const count = this.outputLines.length - start;
+          const fullText = this.streamRawText || event.response.text;
+          const rendered = fullText.trim().length > 0 ? this.renderAssistantLines(fullText) : [];
+          this.outputLines.splice(start, count, ...rendered);
+        } else if (event.response.text.trim().length > 0) {
+          this.outputLines.push(...this.renderAssistantLines(event.response.text));
         }
+        this.streamRawText = "";
+        this.streamStartIndex = undefined;
         break;
+      }
       case "model_retry":
         this.status = { phase: "model", text: `retry ${event.attempt}` };
         this.pushText(
@@ -391,6 +421,8 @@ export class TuiApp {
       this.resolvePendingPermission("deny");
       this.status = { phase: "idle", text: "" };
       this.flushStreamLine();
+      this.streamRawText = "";
+      this.streamStartIndex = undefined;
       this.render();
     }
   }

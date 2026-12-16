@@ -38,7 +38,8 @@ user; record new decisions there.
   logs, or commits.
 - Permission defaults: `read: allow`, `write: ask`, `exec: ask`, `network: deny`.
   `ask` with no interactive UI resolves to `deny`.
-- MVP UI: `node:readline` REPL with basic colors. Full TUI is V1.
+- UI: TUI tối giản (`src/ui/tui/**`) là giao diện **duy nhất** và mặc định; REPL đã bỏ.
+  Nếu stdin/stdout không phải TTY thì báo lỗi (non-interactive cho CI là V2).
 - No MCP implementation yet; keep `ToolDef` and the tool registry adapter-friendly.
 - Skills follow the Agent Skills convention (`SKILL.md` with `name`/`description`
   frontmatter + helper scripts); hooks are event-based (`PreToolUse`, `PostToolUse`,

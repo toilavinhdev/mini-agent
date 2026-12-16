@@ -1,4 +1,4 @@
-// Khởi động CLI: nạp config, dựng workspace/tool/permission/model/loop/session/logger, nối REPL.
+// Khởi động CLI: nạp config, dựng workspace/tool/permission/model/loop/session/logger, nối TUI.
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -26,8 +26,7 @@ import {
   getWorkspaceInfo,
   loadProjectInstructions,
 } from "../workspace/info.js";
-import { renderEvent } from "./render.js";
-import { Repl, type ReplCommand } from "./repl.js";
+import type { UiCommand } from "./command.js";
 import { TuiApp } from "./tui/tui.js";
 
 export interface StartCliOptions {
@@ -37,8 +36,6 @@ export interface StartCliOptions {
   input?: NodeJS.ReadableStream;
   output?: NodeJS.WritableStream;
   color?: boolean;
-  /** Bật giao diện TUI tối giản (fallback REPL nếu không phải TTY). */
-  tui?: boolean;
   /** Bật plan mode ban đầu: chỉ đọc, chờ duyệt mới cho sửa. */
   planMode?: boolean;
   /** Thư mục lưu session JSONL (mặc định ~/.mini-agent/sessions). */
@@ -54,12 +51,12 @@ interface LoggerHandle extends Logger {
   close?: () => Promise<void>;
 }
 
-// Giao diện tối thiểu mà executor cần cho callback xin phép (Repl và TuiApp đều có).
+// Giao diện tối thiểu mà executor cần cho callback xin phép (TuiApp cung cấp).
 interface UiController {
   requestPermission(request: PermissionRequest): Promise<ApprovalDecision>;
 }
 
-/** Khởi động CLI và chờ tới khi REPL đóng (hoặc lỗi khởi động). */
+/** Khởi động CLI TUI và chờ tới khi TUI đóng (hoặc lỗi khởi động). */
 export async function startCli(options: StartCliOptions = {}): Promise<void> {
   const cwd = options.cwd ?? processCwd();
   const home = options.homeDir ?? homedir();
@@ -73,9 +70,11 @@ export async function startCli(options: StartCliOptions = {}): Promise<void> {
     (input as NodeJS.ReadStream).isTTY,
   );
   const color = options.color ?? isTty;
-  const useTui = Boolean(options.tui && isTty);
-  if (options.tui && !isTty) {
-    output.write("TUI requires a TTY; falling back to REPL.\n");
+  // REPL đã bỏ; UI duy nhất là TUI nên bắt buộc terminal tương tác.
+  if (!isTty) {
+    throw new Error(
+      "TUI requires an interactive TTY (non-interactive mode is not implemented yet)",
+    );
   }
 
   // Logger JSONL mặc định nằm trong ~/.mini-agent/logs; tự redaction mọi dòng ghi.
@@ -172,11 +171,7 @@ export async function startCli(options: StartCliOptions = {}): Promise<void> {
       systemPrompt,
       checkpoint,
       onEvent: (event) => {
-        if (tuiApp) {
-          tuiApp.handleEvent(event);
-        } else {
-          renderEvent(event, output, color);
-        }
+        tuiApp?.handleEvent(event);
         logger.info("agent_event", { event });
       },
     });
@@ -197,17 +192,13 @@ export async function startCli(options: StartCliOptions = {}): Promise<void> {
       await sessionStore.save(currentSession);
     };
 
-    /** Ghi một dòng thông báo: vào viewport TUI nếu đang ở TUI, còn lại ghi ra output. */
+    /** Ghi một dòng thông báo vào viewport TUI. */
     const print = (text: string): void => {
-      if (tuiApp) {
-        tuiApp.appendLines(text.split("\n"));
-      } else {
-        output.write(`${text}\n`);
-      }
+      tuiApp?.appendLines(text.split("\n"));
     };
 
     // Các lệnh mở rộng của REPL (V1): clear, summarize, model, cost, add, todo, plan, rollback, session.
-    const commands: ReplCommand[] = [
+    const commands: UiCommand[] = [
       {
         name: "clear",
         description: "Clear conversation context",
@@ -406,47 +397,30 @@ export async function startCli(options: StartCliOptions = {}): Promise<void> {
       workspace: workspace.root,
       sessionId: currentSession.meta.id,
       planMode: permissionEngine.isReadOnly,
-      ui: useTui ? "tui" : "repl",
     });
 
     try {
-      if (useTui) {
-        // TUI tối giản: header lấy số liệu động từ loop/permission/config.
-        tuiApp = new TuiApp({
-          input,
-          output,
-          commands,
-          runTurn,
-          color,
-          getHeader: () => ({
-            model: config.model.name,
-            workspace: workspace.root,
-            git: workspaceInfo.vcs
-              ? { branch: workspaceInfo.vcs.branch, dirty: workspaceInfo.vcs.dirty }
-              : null,
-            planMode: permissionEngine.isReadOnly,
-            costUsd: loop.sessionUsage.costUsd,
-            contextTokens: loop.getContextUsage().estimatedTokens,
-            maxContextTokens: config.limits.maxTokensContext,
-          }),
-        });
-        uiHolder.current = tuiApp;
-        await tuiApp.start();
-      } else {
-        const repl = new Repl({
-          input,
-          output,
-          terminal: color,
-          commands,
-          runTurn,
-        });
-        uiHolder.current = repl;
-        // Banner ngắn gọn để người dùng biết model và workspace đang dùng.
-        output.write(
-          `mini-agent — model=${config.model.name} workspace=${workspace.root} (Ctrl+C twice to exit)\n`,
-        );
-        await repl.start();
-      }
+      // TUI là giao diện duy nhất: header lấy số liệu động từ loop/permission/config.
+      tuiApp = new TuiApp({
+        input,
+        output,
+        commands,
+        runTurn,
+        color,
+        getHeader: () => ({
+          model: config.model.name,
+          workspace: workspace.root,
+          git: workspaceInfo.vcs
+            ? { branch: workspaceInfo.vcs.branch, dirty: workspaceInfo.vcs.dirty }
+            : null,
+          planMode: permissionEngine.isReadOnly,
+          costUsd: loop.sessionUsage.costUsd,
+          contextTokens: loop.getContextUsage().estimatedTokens,
+          maxContextTokens: config.limits.maxTokensContext,
+        }),
+      });
+      uiHolder.current = tuiApp;
+      await tuiApp.start();
     } finally {
       if (loop.getMessages().length > 0) {
         await saveCurrentSession();

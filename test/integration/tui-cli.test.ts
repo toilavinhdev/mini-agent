@@ -28,7 +28,7 @@ class FakeTtyOutput extends PassThrough {
   }
 }
 
-/** Tạo output stream thường (không TTY) để test fallback REPL. */
+/** Tạo output stream thường (không TTY) để test non-TTY bị từ chối. */
 function collectPlainOutput() {
   const output = new PassThrough();
   let text = "";
@@ -130,7 +130,6 @@ describe("TUI CLI integration", () => {
       input,
       output,
       color: false,
-      tui: true,
       logFilePath: null,
       sessionDir: join(makeTempDir("mini-agent-sessions-"), "sessions"),
       createModel: () => fake,
@@ -186,7 +185,6 @@ describe("TUI CLI integration", () => {
       input,
       output,
       color: false,
-      tui: true,
       planMode: true,
       logFilePath: null,
       sessionDir: join(makeTempDir("mini-agent-sessions-"), "sessions"),
@@ -205,27 +203,22 @@ describe("TUI CLI integration", () => {
     await promise;
   });
 
-  it("falls back to REPL when --tui is used without a TTY", async () => {
-    const workspace = makeTempDir("mini-agent-tui-fallback-");
+  it("rejects non-TTY input because REPL was removed", async () => {
+    const workspace = makeTempDir("mini-agent-tui-nontty-");
     const input = new PassThrough();
     const collected = collectPlainOutput();
-    const promise = startCli({
-      cwd: workspace,
-      homeDir: makeTempDir("mini-agent-home-"),
-      env: {},
-      input,
-      output: collected.output,
-      color: false,
-      tui: true,
-      logFilePath: null,
-      sessionDir: join(makeTempDir("mini-agent-sessions-"), "sessions"),
-      createModel: () => new FakeModelClient([]),
-    });
-
-    await waitUntil(() => collected.text.includes("TUI requires a TTY; falling back to REPL."));
-    await waitUntil(() => collected.text.includes("mini-agent — model="));
-    expect(collected.text).not.toContain("\x1b[?1049h");
-    input.write("/exit\n");
-    await promise;
+    await expect(
+      startCli({
+        cwd: workspace,
+        homeDir: makeTempDir("mini-agent-home-"),
+        env: {},
+        input,
+        output: collected.output,
+        color: false,
+        logFilePath: null,
+        sessionDir: join(makeTempDir("mini-agent-sessions-"), "sessions"),
+        createModel: () => new FakeModelClient([]),
+      }),
+    ).rejects.toThrowError(/TTY/);
   });
 });

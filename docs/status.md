@@ -15,7 +15,7 @@ Nguồn duy nhất theo dõi tiến độ. Định nghĩa task và tiêu chí ng
 | Task hoàn thành | T0.1–T0.5, T1.1–T1.8, T2.1–T2.6, T3.1–T3.6, T4.1–T4.6, T5.1–T5.10, T6.1–T6.5 |
 | Task đang làm | Không có |
 | Task tiếp theo | Lên kế hoạch V2: F2.5 đổi provider, F3.10 tool nền, F3.11 web, F5.5 memory, F8.4 chen chỉ dẫn, F8.6 non-interactive, F10.1–F10.5 |
-| Blocker | Không có; smoke test provider thật/eval live pass 7/7; TUI đã smoke thủ công trên tmux TTY (mở/--tui/exit); T4.3 REPL Ctrl+C vẫn mới test tự động |
+| Blocker | Không có; smoke test provider thật/eval live pass 7/7; TUI đã smoke thủ công trên tmux TTY; non-interactive/CI mode là V2 (hiện non-TTY báo lỗi) |
 | Git | Nhánh `master` (working tree sạch), đã push lên `origin/master`; commit Phase 6 (TUI) xem `git log` |
 
 ## 2. Bảng trạng thái công việc
@@ -70,7 +70,8 @@ Quy ước: `Todo` → `In Progress` → `Done` (hoặc `Blocked`). Chỉ đánh
 | 6 | T6.2 | TUI input raw mode + key handling | Done | `src/ui/tui/keys.ts`; UTF-8, history, cursor, Ctrl/scroll keys |
 | 6 | T6.3 | Render AgentEvent vào TUI (stream/spinner/tool/cost/scroll) | Done | `src/ui/tui/tui.ts`; streaming, spinner, tool result, header cost/context |
 | 6 | T6.4 | Permission panel + preview diff + y/n/Ctrl+C | Done | Panel preview, y/Y allow, n/Esc/other deny, Ctrl+C deny+abort |
-| 6 | T6.5 | Wiring `--tui`/`--plan`, fallback non-TTY, cleanup, README | Done | `src/ui/cli.ts`, `src/index.ts`; fallback REPL; test CLI TUI; smoke tmux TTY |
+| 6 | T6.5 | Wiring CLI (`--plan`), cleanup terminal, reuse session/logger/commands | Done | `src/ui/cli.ts`, `src/index.ts`; test CLI TUI; smoke tmux TTY |
+| 6 | T6.6 | Bỏ REPL, TUI mặc định duy nhất; non-TTY báo lỗi | Done | Xóa `src/ui/repl.ts`, `render.ts`, `test/unit/ui.test.ts`; command type sang `src/ui/command.ts`; 129 test pass |
 | — | V2 | MCP, skill, hook, subagent, web tool, memory, non-interactive | Todo | Chưa chia task chi tiết |
 
 ## 3. Quyết định phát sinh
@@ -96,9 +97,8 @@ Chỉ ghi ở đây các quyết định nhỏ phát sinh trong quá trình làm
 
 ## 4. Trạng thái working tree
 
-Sạch sau commit Phase 6 (TUI tối giản). Thêm mới `src/ui/tui/{screen,keys,tui,index}.ts`,
-test `test/unit/tui-{screen,keys,app}.test.ts`, `test/integration/tui-cli.test.ts`; cập nhật
-`src/ui/cli.ts`, `src/ui/index.ts`, `src/index.ts`, `README.md`, `docs/plan.md`, `docs/status.md`.
+Sạch sau commit bỏ REPL. Đã xóa `src/ui/repl.ts`, `src/ui/render.ts`, `test/unit/ui.test.ts`;
+thêm `src/ui/command.ts`; CLI chỉ còn TUI, non-TTY báo lỗi; cập nhật test CLI/TUI và docs.
 
 ## 5. Handoff cho session sau
 
@@ -107,7 +107,8 @@ test `test/unit/tui-{screen,keys,app}.test.ts`, `test/integration/tui-cli.test.t
 3. Task kế tiếp: **V2** — cần chia task chi tiết trong `docs/plan.md` trước khi code.
 4. Lệnh kiểm tra: `npm run build`, `npm test` (134 test), `npm run lint`,
    `npm run format:check`, `npm run eval -- --fake` (7/7 pass). Chưa cần API key.
-5. Chạy TUI: `node dist/index.js --tui` (cần TTY; fallback REPL nếu pipe), thêm `--plan` nếu muốn read-only.
+5. Chạy TUI: `node dist/index.js` (mặc định; cần TTY), thêm `--plan` nếu muốn read-only.
+   Non-TTY hiện báo lỗi vì chưa có non-interactive mode (V2).
 6. Eval live: `DEEPSEEK_API_KEY=... npm run eval -- --live` (đã pass 7/7); không commit key.
 7. Sau khi làm xong task: cập nhật bảng trạng thái, ghi session log, cập nhật mục 4–5.
 
@@ -127,3 +128,4 @@ test `test/unit/tui-{screen,keys,app}.test.ts`, `test/integration/tui-cli.test.t
 | 2026-12-16 | Lập kế hoạch TUI tối giản (Giai đoạn 6) trước V2: layout, input raw mode, event rendering, permission panel, wiring `--tui`; D13 Proposed | Kế hoạch đã cập nhật; chưa code | `docs/plan.md`, `docs/status.md` |
 | 2026-12-16 | Triển khai TUI tối giản: screen buffer ANSI thuần, key reducer, TuiApp, panel xin phép, wiring `--tui`/`--plan`, fallback REPL; D13 chuyển Accepted | T6.1–T6.5 Done; 134 test pass; eval fake 7/7; smoke tạm trên tmux TTY | `src/ui/tui/**`, `src/ui/cli.ts`, `src/ui/index.ts`, `src/index.ts`, `test/unit/tui-*.test.ts`, `test/integration/tui-cli.test.ts`, `README.md`, `docs/plan.md`, `docs/status.md` |
 | 2026-12-16 | Cho phép `model.apiKey` trong config user/project (`~/.mini-agent/config.json`, `.mini-agent.json` gitignored); env `DEEPSEEK_API_KEY` vẫn thắng; tạo `~/.mini-agent/config.json` chứa key cục bộ | Không cần export mỗi lần chạy; key không nằm trong repo | `src/config/schema.ts`, `src/model/anthropic.ts`, `test/unit/config.test.ts`, `test/unit/model-anthropic.test.ts`, `README.md`, `AGENTS.md`, `docs/plan.md`, `docs/status.md` |
+| 2026-12-16 | Bỏ hoàn toàn REPL; TUI là UI mặc định duy nhất; non-TTY throw lỗi yêu cầu TTY; `--tui` thành no-op tương thích | Yêu cầu người dùng | `src/ui/cli.ts`, `src/ui/tui/tui.ts`, `src/ui/command.ts`, `src/ui/index.ts`, `src/index.ts`, xóa `src/ui/repl.ts`, `render.ts`, `test/unit/ui.test.ts`, cập nhật test CLI sang TUI |

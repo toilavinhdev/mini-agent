@@ -230,11 +230,11 @@ token/cost cộng dồn. Ctrl+C: gửi abort cho turn hiện tại; ở idle l�
 
 ### 3.8 TUI tối giản (Giai đoạn 6 — trước V2)
 
-**Mục tiêu**: thay REPL dòng-lệnh bằng giao diện terminal gọn, dùng ANSI thuần + Node
-built-ins, **không thêm runtime dependency**; giữ REPL làm fallback cho pipe/CI/test.
+**Mục tiêu**: giao diện terminal gọn, dùng ANSI thuần + Node built-ins, **không thêm
+runtime dependency**. **TUI là giao diện duy nhất và mặc định; REPL đã bỏ.**
 
-**Kích hoạt**: `mini-agent --tui` (opt-in; mặc định vẫn REPL). Nếu stdin/stdout không phải
-TTY thì cảnh báo và fallback REPL. Parse thêm `--plan` cho đồng bộ với option `planMode`.
+**Kích hoạt**: `mini-agent` (mặc định TUI), `--plan` bật plan mode read-only. Nếu
+stdin/stdout không phải TTY thì báo lỗi yêu cầu TTY (non-interactive cho CI là V2).
 
 **Layout tối thiểu** (full-screen alternate buffer, cleanup khi thoát/lỗi/SIGINT):
 
@@ -262,9 +262,9 @@ TTY thì cảnh báo và fallback REPL. Parse thêm `--plan` cho đồng bộ v�
 - **Commands/state**: dùng lại command registry của CLI (`/help`, `/cost`, `/model`,
   `/summarize`, `/clear`, `/add`, `/todos`, `/plan`, `/rollback`, `/save`, `/sessions`,
   `/open`, `/branch`, `/exit`); session/logger/checkpoint/permission giữ nguyên.
-- **Ranh giới**: chỉ thêm `src/ui/tui/**` + wiring trong `src/ui/cli.ts`/`src/index.ts`;
-  không sửa lõi `agent/`, `model/`, `tools/`, `permission/`, `workspace/`; REPL hiện tại
-  không bị xóa và vẫn là fallback/test path.
+- **Ranh giới**: `src/ui/tui/**` + wiring trong `src/ui/cli.ts`/`src/index.ts`;
+  không sửa lõi `agent/`, `model/`, `tools/`, `permission/`, `workspace/`. REPL
+  (`src/ui/repl.ts`, `render.ts`) đã được xóa khỏi codebase.
 - **Không làm ở TUI tối giản**: split pane, mouse, syntax highlight, markdown đầy đủ,
   editor multi-line, inline image, theme config, non-interactive mode (V2).
 
@@ -279,14 +279,14 @@ TTY thì cảnh báo và fallback REPL. Parse thêm `--plan` cho đồng bộ v�
 | D3 | Schema | `zod` | Validate + sinh JSON Schema từ 1 nguồn | JSON Schema thuần (không type-check) |
 | D4 | Test | `vitest` | Nhanh, watch, dễ mock | `node:test` (khả thi, 0 dep) |
 | D5 | Lint/format | ESLint + Prettier | Chuẩn phổ biến | — |
-| D6 | Build/CLI | `tsc` → `dist/`; dev `tsx`; UI `node:readline` | Tối giản, không bundler | Bundler/TUI framework (để sau) |
+| D6 | Build/CLI | `tsc` → `dist/`; dev `tsx`; UI TUI ANSI thuần (`src/ui/tui`) | Tối giản, không bundler | Bundler/TUI framework (để sau) |
 | D7 | Provider | Tự gọi HTTP (`fetch`) + adapter; kiểu trung lập | Không khóa SDK; kiểm soát usage/lỗi/stream | SDK chính thức (thêm dep, khó chuẩn hóa) |
 | D8 | Adapter MVP | **Accepted** — Anthropic Messages API; provider DeepSeek qua base URL `https://api.deepseek.com/anthropic`, model `deepseek-chat` | Đã chốt hướng Anthropic; giữ interface trung lập để đổi provider sau | OpenAI-compatible (loại cho MVP) |
 | D9 | Cấu hình | **Accepted** — JSON + zod; file mặc định trong core `config/default.json`; ghi đè theo thứ tự env > project `.mini-agent.json` > user `~/.mini-agent/config.json` > core default | Không thêm parser; an toàn commit; dễ sửa mặc định | TOML/YAML |
 | D10 | Secret | **Accepted (cập nhật)** — env (`DEEPSEEK_API_KEY`) thắng; fallback `model.apiKey` trong config user/project (`~/.mini-agent/config.json`, `.mini-agent.json` gitignored); không đưa key vào core default/session/log/commit | Người dùng muốn đặt key trong config cho tiện, không cần export mỗi lần chạy | Chỉ env (bất tiện); key trong repo default (rủi ro) |
 | D11 | Lưu phiên/log | JSONL + redaction | Append/đọc lại dễ, hợp CI | SQLite (chưa cần) |
 | D12 | Cách ly (V1) | **Accepted** — mặc định chỉ path confinement + permission + timeout; sandbox (container/process) là cấu hình tùy chọn | Triển khai dần | Sandbox bắt buộc (phụ thuộc môi trường) |
-| D13 | TUI tối giản | **Accepted** — ANSI thuần + Node built-ins (`readline.emitKeypressEvents`), alternate screen, không thêm runtime dep; opt-in `--tui`, fallback REPL khi không phải TTY; module `src/ui/tui/**` | Giữ dependency tối thiểu, không sửa lõi, test được bằng screen buffer thuần | `ink`/`blessed`/TUI framework (thêm dep, nặng), giữ REPL mãi (thiếu trải nghiệm UI) |
+| D13 | TUI tối giản | **Accepted (cập nhật)** — ANSI thuần + Node built-ins (`readline.emitKeypressEvents`), alternate screen, không thêm runtime dep; **TUI là mặc định, REPL đã bỏ**, non-TTY báo lỗi; module `src/ui/tui/**` | Giữ dependency tối thiểu, không sửa lõi, test được bằng screen buffer thuần | `ink`/`blessed`/TUI framework (thêm dep, nặng), giữ REPL (bỏ theo yêu cầu) |
 
 Phụ thuộc: runtime `zod`; dev `typescript`, `tsx`, `vitest`, `eslint`, `prettier`, `@types/node`.
 
@@ -375,11 +375,13 @@ Ký hiệu: `[ ]` chưa làm, `[x]` xong. Mỗi task có tiêu chí nghiệm thu
 | T6.2 | Input raw mode + key handling: gõ/Backspace/Enter/history/cursor/Ctrl+C/Ctrl+D/Ctrl+L/PgUp/PgDn/Home/End; command routing | Unit test key reducer; gõ tiếng Việt/UTF-8; Ctrl+C abort turn, idle lần 2 thoát |
 | T6.3 | Render `AgentEvent` vào TUI: streaming text, spinner/status, tool call/result, cost/context header, scroll/follow-tail | Test với FakeModelClient streaming + event giả; output không rối khi resize/scroll |
 | T6.4 | Permission panel: summary + preview diff, `y/Y` allow, `n/Esc` deny, Ctrl+C deny+abort; panel không bị output chen | Test approve/deny/Ctrl+C; file chỉ đổi khi allow; preview redacted |
-| T6.5 | Wiring CLI `--tui` (+ `--plan`), fallback REPL khi non-TTY; reuse session/logger/checkpoint/commands; cleanup terminal khi exit/error | Test fallback + wiring với stream giả; manual TTY: chạy demo sửa file, duyệt, rollback, thoát sạch terminal; README cập nhật |
+| T6.5 | Wiring CLI (`--plan`), reuse session/logger/checkpoint/commands; cleanup terminal khi exit/error | Test wiring với stream giả; manual TTY: chạy demo sửa file, duyệt, rollback, thoát sạch terminal; README cập nhật |
+| T6.6 | Bỏ REPL (`src/ui/repl.ts`, `render.ts`), TUI làm mặc định duy nhất; non-TTY báo lỗi; chuyển command type sang `ui/command.ts` | Test CLI cũ chuyển sang TUI; không còn import/reference REPL; non-TTY reject rõ ràng |
 
-**AC toàn giai đoạn**: `node dist/index.js --tui` chạy được trong TTY thật với header/status,
-streaming, tool call/result, permission panel diff, scroll, Ctrl+C, resize; fallback REPL và
-111+ test hiện tại vẫn xanh; không thêm runtime dependency; comment tiếng Việt theo quy ước.
+**AC toàn giai đoạn**: `node dist/index.js` chạy TUI trong TTY thật với header/status,
+streaming, tool call/result, permission panel diff, scroll, Ctrl+C, resize; không còn REPL;
+non-TTY báo lỗi; toàn bộ test suite xanh; không thêm runtime dependency; comment tiếng Việt
+theo quy ước.
 
 ---
 
@@ -455,7 +457,7 @@ Quy tắc kiểm tra:
 |---|---|---|
 | Unit | vitest | Tool, permission, path safety, truncation, parser adapter, context |
 | Integration | vitest + FakeModelClient + workspace tạm | Agent loop, bất biến C1–C4, lặp/limit/abort, permission flow |
-| CLI / TUI | vitest + stream giả, screen buffer thuần, fake TTY | REPL, hiển thị, prompt, Ctrl+C; layout/key handling/approval panel TUI |
+| CLI / TUI | vitest + stream giả, screen buffer thuần, fake TTY | layout/key handling/approval panel TUI, command CLI, non-TTY reject |
 | Contract | mock HTTP server | Adapter Anthropic (DeepSeek): request/response/usage/lỗi |
 | Smoke / eval | script riêng, cần API key | Gọi provider thật, kịch bản demo, bộ bài toán V1 |
 
@@ -523,7 +525,7 @@ fixture nhỏ (< 20 file) để chạy nhanh và ổn định.
 | Q3 | Vị trí/định dạng cấu hình | **JSON + zod; `~/.mini-agent/config.json` + `.mini-agent.json` (dự án); secret qua env** |
 | Q4 | Permission mặc định | **read allow; write/exec ask; network deny** |
 | Q5 | Giới hạn/ngân sách | **Theo `config/default.json` (mục 6)**: `maxStepsPerTurn` 25, `maxCostPerTurnUsd` 0.10, `maxCostPerSessionUsd` 1.00 |
-| Q6 | Giao diện MVP | **REPL + màu cơ bản (`node:readline`); TUI đầy đủ để V1** |
+| Q6 | Giao diện MVP | ~~REPL + màu cơ bản~~ → **đã thay đổi: TUI tối giản là mặc định duy nhất, REPL đã bỏ (Giai đoạn 6, T6.6)** |
 | Q7 | Phạm vi rollback | **Checkpoint theo turn cho file agent ghi/sửa; file mới tạo thì xóa khi rollback; không hoàn tác lệnh shell** |
 | Q8 | Sandbox | **Không mặc định** — chỉ path confinement + permission + timeout; sandbox (container/process) là cấu hình tùy chọn |
 | Q9 | Bộ eval | **Bộ nội bộ thiết kế ở mục 8** (E1–E7, chạy `--live`/`--fake`) |

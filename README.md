@@ -30,11 +30,10 @@ principles of bounded context, verifiable results, and safe-by-default actions.
 - **Workspace awareness** — OS, git status, project instruction files (`AGENTS.md`, `CLAUDE.md`),
   detected test/build/lint commands in system prompt
 - **Logging** — redacted JSONL event log for model, tool and permission activity
-- **CLI** — REPL with tool activity, cost summary, Ctrl+C cancellation, and commands:
+- **Terminal UI (default)** — full-screen ANSI TUI with header/status, scrollable viewport,
+  streaming text, approval panel, raw key input, Ctrl+C cancellation, and commands:
   `/help`, `/exit`, `/clear`, `/summarize`, `/model`, `/cost`, `/add`, `/todos`, `/plan`,
   `/rollback`, `/save`, `/sessions`, `/open`, `/branch`
-- **Minimal TUI** — `--tui` alternate-screen interface with header/status, scrollable
-  viewport, streaming text, approval panel, raw key input and REPL fallback
 - **Eval suite** — `npm run eval -- --fake|--live` with E1–E7 tasks and metrics
 
 ## Requirements
@@ -51,26 +50,29 @@ npm run build
 node dist/index.js
 ```
 
+`node dist/index.js` starts the TUI (requires an interactive TTY). REPL has been removed;
+non-interactive/CI mode is planned for V2.
+
 Or run from source in watch-free dev mode:
 
 ```sh
 npm run dev
 ```
 
-Minimal full-screen TUI (ANSI only, no extra dependencies; automatically falls back to
-REPL when not attached to a TTY):
+Full-screen TUI (ANSI only, no extra dependencies):
 
 ```sh
-node dist/index.js --tui
+node dist/index.js
+# read-only plan mode from start
+node dist/index.js --plan
 # or from source
-npm run dev -- --tui
+npm run dev
 ```
 
 TUI layout: header (model, plan mode, cost, context, git, workspace), scrollable
 conversation viewport, approval panel with diff preview and a bottom input line.
 Keys: `Enter` submit, `Up/Down` history, `PgUp/PgDn/Home/End` scroll,
 `Ctrl+C` cancel turn / press twice when idle to exit, `Ctrl+D` exit, `Ctrl+L` redraw.
-The `--plan` flag starts in read-only plan mode (`--tui --plan`).
 
 Useful REPL commands inside a session:
 
@@ -204,7 +206,7 @@ src/
   workspace/            # path confinement, ignore rules, glob, checkpoint, project info
   config/               # zod schema and layered loader
   logging/              # logger interface, secret redaction, JSONL logger
-  ui/                   # REPL, event renderer, CLI wiring, minimal TUI (ui/tui/)
+  ui/                   # TUI (ui/tui/), command registry, CLI wiring
  test/
   unit/ integration/
 ```

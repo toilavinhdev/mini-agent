@@ -3,7 +3,7 @@ import { emitKeypressEvents } from "node:readline";
 import type { AgentEvent } from "../../agent/events.js";
 import type { TurnResult } from "../../agent/loop.js";
 import type { ApprovalDecision, PermissionRequest } from "../../permission/index.js";
-import type { ReplCommand } from "../repl.js";
+import type { UiCommand } from "../command.js";
 import {
   commitInput,
   createInputState,
@@ -34,7 +34,7 @@ export interface TuiAppOptions {
   };
   runTurn: (input: string, signal: AbortSignal) => Promise<TurnResult>;
   getHeader: () => TuiHeaderState;
-  commands?: ReplCommand[];
+  commands?: UiCommand[];
   color?: boolean;
   /** Ghi đè kích thước cho test (mặc định lấy từ output.columns/rows). */
   width?: number;
@@ -65,7 +65,7 @@ function summarizeArgs(args: unknown): string {
 export class TuiApp {
   private readonly options: TuiAppOptions;
   private readonly color: boolean;
-  private readonly commands: ReplCommand[];
+  private readonly commands: UiCommand[];
   private readonly outputLines: string[] = [];
   private inputState: InputState = createInputState();
   private status: TuiStatusState = { phase: "idle", text: "" };

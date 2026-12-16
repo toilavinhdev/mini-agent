@@ -4,21 +4,28 @@ import { PassThrough } from "node:stream";
 import { describe, expect, it } from "vitest";
 import { FakeModelClient, type ModelResponse } from "../../src/model/index.js";
 import { startCli } from "../../src/ui/cli.js";
+import type { TuiKey } from "../../src/ui/tui/keys.js";
 import { makeTempDir } from "../helpers.js";
 
-/** Tạo output stream thu thập text đã ghi để assert. */
-function collectOutput() {
-  const output = new PassThrough();
-  let text = "";
-  output.on("data", (chunk: Buffer) => {
-    text += chunk.toString("utf8");
-  });
-  return {
-    output,
-    get text() {
-      return text;
-    },
-  };
+/** Input stream giả lập TTY cho test CLI TUI. */
+class FakeTtyInput extends PassThrough {
+  isTTY = true;
+  setRawMode = () => undefined;
+}
+
+/** Output stream giả lập TTY, gom toàn bộ khung đã vẽ vào `text`. */
+class FakeTtyOutput extends PassThrough {
+  isTTY = true;
+  columns = 80;
+  rows = 24;
+  text = "";
+  /** Khởi tạo và lắng nghe dữ liệu ghi ra. */
+  constructor() {
+    super();
+    this.on("data", (chunk: Buffer) => {
+      this.text += chunk.toString("utf8");
+    });
+  }
 }
 
 /** Poll điều kiện cho tới khi đúng hoặc timeout. */
@@ -32,9 +39,32 @@ async function waitUntil(predicate: () => boolean, timeoutMs = 5000): Promise<vo
   }
 }
 
-/** Chờ output chứa `needle` đủ `count` lần (phân biệt các prompt liên tiếp). */
-function waitForCount(text: () => string, needle: string, count: number): Promise<void> {
-  return waitUntil(() => text().split(needle).length - 1 >= count);
+/** Chờ thêm một nhịp để turn/command trong TUI hoàn tất việc lưu session. */
+async function settle(ms = 80): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** Gửi chuỗi ký tự qua sự kiện keypress của TUI. */
+function typeKeys(input: FakeTtyInput, text: string): void {
+  for (const char of text) {
+    input.emit("keypress", char, {} satisfies TuiKey);
+  }
+}
+
+/** Gửi Enter để submit dòng nhập. */
+function pressEnter(input: FakeTtyInput): void {
+  input.emit("keypress", "\r", { name: "return" } satisfies TuiKey);
+}
+
+/** Gõ nội dung rồi nhấn Enter. */
+function submit(input: FakeTtyInput, text: string): void {
+  typeKeys(input, text);
+  pressEnter(input);
+}
+
+/** Gửi một phím đặc biệt (y/n/Ctrl+C...) vào TUI. */
+function pressKey(input: FakeTtyInput, str: string, key: TuiKey = {}): void {
+  input.emit("keypress", str, key);
 }
 
 /** Tạo response kết thúc turn cho model giả. */
@@ -57,14 +87,35 @@ function toolResponse(calls: ModelResponse["toolCalls"]): ModelResponse {
   };
 }
 
-/** Khởi động CLI với input/output PassThrough, model giả và workspace tạm. */
+/** Chờ frame idle sau [done] cuối cùng và thêm nhịp settle. */
+async function waitTurnDone(output: FakeTtyOutput): Promise<void> {
+  await waitUntil(() => {
+    const doneIndex = output.text.lastIndexOf("[done]");
+    return doneIndex >= 0 && output.text.lastIndexOf("idle") > doneIndex;
+  });
+  await settle();
+}
+
+/** Gửi một lệnh REPL/TUI và chờ output xuất hiện chuỗi mong đợi. */
+async function sendCommand(
+  cli: ReturnType<typeof setupCli>,
+  command: string,
+  expected: string,
+): Promise<void> {
+  const startLen = cli.output.text.length;
+  submit(cli.input, command);
+  await waitUntil(() => cli.output.text.slice(startLen).includes(expected));
+  await settle(50);
+}
+
+/** Khởi động CLI TUI với fake TTY, model giả và workspace tạm. */
 function setupCli(
   script: ConstructorParameters<typeof FakeModelClient>[0],
   workspaceRoot: string,
   options: { planMode?: boolean; logFilePath?: string | null; sessionDir?: string } = {},
 ) {
-  const input = new PassThrough();
-  const collected = collectOutput();
+  const input = new FakeTtyInput();
+  const output = new FakeTtyOutput();
   const fake = new FakeModelClient(script);
   const home = makeTempDir("mini-agent-home-");
   const promise = startCli({
@@ -72,28 +123,17 @@ function setupCli(
     homeDir: home,
     env: {},
     input,
-    output: collected.output,
+    output,
     color: false,
     logFilePath: options.logFilePath ?? null,
     ...(options.planMode !== undefined ? { planMode: options.planMode } : {}),
     ...(options.sessionDir ? { sessionDir: options.sessionDir } : {}),
     createModel: () => fake,
   });
-  return { input, output: collected, fake, promise };
+  return { input, output, fake, promise };
 }
 
-/** Gửi một lệnh REPL và chờ output chứa chuỗi mong đợi rồi chờ prompt trở lại. */
-async function sendCommand(
-  cli: ReturnType<typeof setupCli>,
-  command: string,
-  expected: string,
-): Promise<void> {
-  cli.input.write(`${command}\n`);
-  await waitUntil(() => cli.output.text.includes(expected));
-  await waitUntil(() => cli.output.text.endsWith("> "));
-}
-
-describe("CLI integration", () => {
+describe("CLI integration (TUI default)", () => {
   it("runs the demo flow: read, edit with approval, run tests, report", async () => {
     const workspace = makeTempDir("mini-agent-demo-");
     cpSync(join(process.cwd(), "examples", "demo-project"), workspace, { recursive: true });
@@ -117,24 +157,23 @@ describe("CLI integration", () => {
       workspace,
     );
 
-    await waitUntil(() => cli.output.text.endsWith("> "));
-    cli.input.write("fix the failing test\n");
-    await waitForCount(() => cli.output.text, "Allow? [y/N] ", 1);
-    expect(cli.output.text).toContain("Permission required: Edit src/calc.js");
+    await waitUntil(() => cli.output.text.includes("mini-agent | model="));
+    submit(cli.input, "fix the failing test");
+    await waitUntil(() => cli.output.text.includes("Permission required: Edit src/calc.js"));
     expect(cli.output.text).toContain("return a + b;");
-    cli.input.write("y\n");
+    pressKey(cli.input, "y");
 
-    await waitForCount(() => cli.output.text, "Allow? [y/N] ", 2);
-    expect(cli.output.text).toContain("Permission required: Run command: node --test");
-    cli.input.write("y\n");
+    await waitUntil(() =>
+      cli.output.text.includes("Permission required: Run command: node --test"),
+    );
+    pressKey(cli.input, "y");
 
     await waitUntil(() => cli.output.text.includes("Fixed add() and verified"));
-    await waitUntil(() => cli.output.text.endsWith("> "));
+    await waitTurnDone(cli.output);
     expect(readFileSync(join(workspace, "src", "calc.js"), "utf8")).toContain("return a + b;");
     expect(cli.output.text).toContain("exit code: 0");
-    expect(cli.output.text).toContain("reason=end");
+    expect(cli.output.text).toContain("[done] reason=end");
     expect(cli.output.text).toContain("cost=$");
-    expect(cli.output.text).toContain("session=$");
     expect(cli.fake.requests).toHaveLength(4);
     const toolNames = cli.fake.requests[0]?.tools.map((tool) => tool.name) ?? [];
     expect(toolNames).toEqual(
@@ -149,7 +188,7 @@ describe("CLI integration", () => {
       ]),
     );
 
-    cli.input.write("/exit\n");
+    submit(cli.input, "/exit");
     await cli.promise;
   });
 
@@ -175,30 +214,29 @@ describe("CLI integration", () => {
       workspace,
     );
 
-    await waitUntil(() => cli.output.text.endsWith("> "));
-    cli.input.write("fix it\n");
-    await waitForCount(() => cli.output.text, "Allow? [y/N] ", 1);
-    cli.input.write("n\n");
+    await waitUntil(() => cli.output.text.includes("mini-agent | model="));
+    submit(cli.input, "fix it");
+    await waitUntil(() => cli.output.text.includes("Permission required: Edit src/calc.js"));
+    pressKey(cli.input, "n");
     await waitUntil(() => cli.output.text.includes("Could not apply"));
-    await waitUntil(() => cli.output.text.endsWith("> "));
+    await waitTurnDone(cli.output);
     expect(readFileSync(join(workspace, "src", "calc.js"), "utf8")).toBe(before);
     expect(cli.output.text).toContain("[denied]");
     expect(cli.output.text).toContain("denied by user");
 
-    cli.input.write("/exit\n");
+    submit(cli.input, "/exit");
     await cli.promise;
   });
 
   it("shows help and exits cleanly", async () => {
     const workspace = makeTempDir("mini-agent-empty-");
     const cli = setupCli([], workspace);
-    await waitUntil(() => cli.output.text.endsWith("> "));
-    cli.input.write("/help\n");
-    await waitUntil(() => cli.output.text.includes("Commands:"));
+    await waitUntil(() => cli.output.text.includes("mini-agent | model="));
+    await sendCommand(cli, "/help", "Commands:");
     expect(cli.output.text).toContain("/exit");
-    cli.input.write("/exit\n");
+    expect(cli.output.text).toContain("/rollback");
+    submit(cli.input, "/exit");
     await cli.promise;
-    expect(cli.output.text).toContain("Commands:");
   });
 
   it("supports V1 commands: add, todos, cost, model, plan, summarize, sessions", async () => {
@@ -207,7 +245,7 @@ describe("CLI integration", () => {
     const cli = setupCli([textResponse("answer one")], workspace, {
       sessionDir: join(makeTempDir("mini-agent-sessions-"), "sessions"),
     });
-    await waitUntil(() => cli.output.text.endsWith("> "));
+    await waitUntil(() => cli.output.text.includes("mini-agent | model="));
 
     await sendCommand(cli, "/add note.txt", "Added note.txt");
     await sendCommand(cli, "/todos", "(no todos)");
@@ -216,9 +254,9 @@ describe("CLI integration", () => {
     await sendCommand(cli, "/plan on", "Plan mode: ON");
     await sendCommand(cli, "/plan off", "Plan mode: OFF");
 
-    cli.input.write("hello agent\n");
+    submit(cli.input, "hello agent");
     await waitUntil(() => cli.output.text.includes("answer one"));
-    await waitUntil(() => cli.output.text.endsWith("> "));
+    await waitTurnDone(cli.output);
     expect(cli.fake.requests[0]?.model).toBe("custom-model");
     const firstMessage = cli.fake.requests[0]?.messages[0];
     expect(firstMessage?.role === "user" ? firstMessage.content : "").toContain("File note.txt:");
@@ -232,9 +270,8 @@ describe("CLI integration", () => {
     await sendCommand(cli, "/branch", "Branched to session");
     await sendCommand(cli, `/open ${savedId}`, "Opened session");
     await sendCommand(cli, "/clear", "Context cleared.");
-    await sendCommand(cli, "/help", "/rollback");
 
-    cli.input.write("/exit\n");
+    submit(cli.input, "/exit");
     await cli.promise;
   });
 
@@ -259,16 +296,16 @@ describe("CLI integration", () => {
       ],
       workspace,
     );
-    await waitUntil(() => cli.output.text.endsWith("> "));
+    await waitUntil(() => cli.output.text.includes("mini-agent | model="));
     await sendCommand(cli, "/plan on", "Plan mode: ON");
-    cli.input.write("fix calc\n");
+    submit(cli.input, "fix calc");
     await waitUntil(() => cli.output.text.includes("Plan mode blocked"));
-    await waitUntil(() => cli.output.text.endsWith("> "));
+    await waitTurnDone(cli.output);
     expect(cli.output.text).toContain("[denied]");
     expect(cli.output.text).toContain("denied by permission policy");
-    expect(cli.output.text).not.toContain("Allow? [y/N]");
+    expect(cli.output.text).not.toContain("Permission required:");
     expect(readFileSync(join(workspace, "src", "calc.js"), "utf8")).toBe(before);
-    cli.input.write("/exit\n");
+    submit(cli.input, "/exit");
     await cli.promise;
   });
 
@@ -292,17 +329,17 @@ describe("CLI integration", () => {
       ],
       workspace,
     );
-    await waitUntil(() => cli.output.text.endsWith("> "));
-    cli.input.write("fix calc\n");
-    await waitForCount(() => cli.output.text, "Allow? [y/N] ", 1);
-    cli.input.write("y\n");
+    await waitUntil(() => cli.output.text.includes("mini-agent | model="));
+    submit(cli.input, "fix calc");
+    await waitUntil(() => cli.output.text.includes("Permission required: Edit src/calc.js"));
+    pressKey(cli.input, "y");
     await waitUntil(() => cli.output.text.includes("Fixed the bug."));
-    await waitUntil(() => cli.output.text.endsWith("> "));
+    await waitTurnDone(cli.output);
     expect(readFileSync(join(workspace, "src", "calc.js"), "utf8")).toContain("return a + b;");
 
     await sendCommand(cli, "/rollback", "Rolled back 1 file(s)");
     expect(readFileSync(join(workspace, "src", "calc.js"), "utf8")).toContain("return a - b;");
-    cli.input.write("/exit\n");
+    submit(cli.input, "/exit");
     await cli.promise;
   });
 
@@ -310,11 +347,11 @@ describe("CLI integration", () => {
     const workspace = makeTempDir("mini-agent-logs-");
     const logPath = join(makeTempDir("mini-agent-logdir-"), "logs", "agent.jsonl");
     const cli = setupCli([textResponse("logged answer")], workspace, { logFilePath: logPath });
-    await waitUntil(() => cli.output.text.endsWith("> "));
-    cli.input.write("my key sk-secret1234567890abcdef\n");
+    await waitUntil(() => cli.output.text.includes("mini-agent | model="));
+    submit(cli.input, "my key sk-secret1234567890abcdef");
     await waitUntil(() => cli.output.text.includes("logged answer"));
-    await waitUntil(() => cli.output.text.endsWith("> "));
-    cli.input.write("/exit\n");
+    await waitTurnDone(cli.output);
+    submit(cli.input, "/exit");
     await cli.promise;
 
     const raw = readFileSync(logPath, "utf8");

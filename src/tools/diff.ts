@@ -1,3 +1,4 @@
+/** Tách text thành dòng; chuỗi rỗng trả mảng rỗng thay vì một dòng trống. */
 function splitLines(text: string): string[] {
   if (text.length === 0) {
     return [];
@@ -7,7 +8,11 @@ function splitLines(text: string): string[] {
 
 const MAX_PREVIEW_CHARS = 20_000;
 
-/** Small hunk-style preview around the first differing region; enough for approval UI. */
+/**
+ * Tạo preview dạng diff quanh vùng khác nhau đầu tiên (đủ cho UI duyệt thay đổi).
+ * Thuật toán chỉ tìm prefix chung và suffix chung rồi in phần giữa kèm context 2 dòng,
+ * tránh O(n*m) như LCS để file lớn vẫn nhanh. Preview bị cắt ở 20k ký tự.
+ */
 export function simpleDiff(relPath: string, oldText: string, newText: string): string {
   if (oldText === newText) {
     return `No changes to ${relPath}`;
@@ -15,6 +20,7 @@ export function simpleDiff(relPath: string, oldText: string, newText: string): s
   const oldLines = splitLines(oldText);
   const newLines = splitLines(newText);
 
+  // Tìm đoạn đầu giống nhau giữa hai phiên bản.
   let prefix = 0;
   while (
     prefix < oldLines.length &&
@@ -23,6 +29,7 @@ export function simpleDiff(relPath: string, oldText: string, newText: string): s
   ) {
     prefix += 1;
   }
+  // Tìm đoạn cuối giống nhau, không vượt quá phần prefix đã tính.
   let suffix = 0;
   while (
     suffix < oldLines.length - prefix &&
@@ -32,6 +39,7 @@ export function simpleDiff(relPath: string, oldText: string, newText: string): s
     suffix += 1;
   }
 
+  // Vùng thay đổi là phần giữa prefix/suffix; in thêm context 2 dòng hai bên.
   const oldChangedEnd = oldLines.length - suffix;
   const newChangedEnd = newLines.length - suffix;
   const contextBefore = 2;
@@ -60,6 +68,7 @@ export function simpleDiff(relPath: string, oldText: string, newText: string): s
     lines.push(` ${oldLines[index] ?? ""}`);
   }
 
+  // Giới hạn kích thước preview để permission payload không quá lớn.
   const preview = lines.join("\n");
   if (preview.length > MAX_PREVIEW_CHARS) {
     return `${preview.slice(0, MAX_PREVIEW_CHARS)}\n[diff truncated]`;

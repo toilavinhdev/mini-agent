@@ -2,7 +2,9 @@ import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { globToRegExp, matchesGlob, normalizeRelative, normalizeSlashes } from "./glob.js";
 
+// Lỗi workspace: root không tồn tại hoặc đường dẫn thoát khỏi workspace.
 export class WorkspaceError extends Error {
+  /** Tạo lỗi workspace với message mô tả đường dẫn/nguyên nhân. */
   constructor(message: string) {
     super(message);
     this.name = "WorkspaceError";
@@ -22,14 +24,20 @@ export interface WorkspaceOptions {
   root: string;
 }
 
+/** Kiểm tra `candidate` nằm trong `root` (so theo path đã resolve, không chỉ string prefix). */
 function isInside(root: string, candidate: string): boolean {
   return candidate === root || candidate.startsWith(`${root}${sep}`);
 }
 
+/**
+ * Quản lý root của workspace, giải đường dẫn an toàn và quy tắc ignore.
+ * Mọi thao tác file của tool đều phải đi qua `resolvePath`.
+ */
 export class Workspace {
   readonly root: string;
   private readonly ignorePatterns: IgnorePattern[];
 
+  /** Khởi tạo workspace từ root, resolve realpath và nạp `.gitignore` nếu có. */
   constructor(options: WorkspaceOptions | string) {
     const rootInput = typeof options === "string" ? options : options.root;
     const absolute = resolve(rootInput);
@@ -40,6 +48,7 @@ export class Workspace {
     this.ignorePatterns = this.loadIgnorePatterns();
   }
 
+  /** Đọc `.gitignore` ở root; bỏ qua comment và rule phủ định (`!`). */
   private loadIgnorePatterns(): IgnorePattern[] {
     const gitignorePath = resolve(this.root, ".gitignore");
     if (!existsSync(gitignorePath)) {
@@ -70,6 +79,11 @@ export class Workspace {
     return patterns;
   }
 
+  /**
+   * Resolve đường dẫn và bảo đảm nằm trong workspace root.
+   * Kiểm tra cả `..`, absolute path và symlink; cho phép file đích chưa tồn tại
+   * miễn là ancestor gần nhất vẫn nằm trong root.
+   */
   resolvePath(inputPath: string): string {
     const raw = inputPath === "" ? "." : inputPath;
     const candidate = isAbsolute(raw) ? resolve(raw) : resolve(this.root, raw);
@@ -77,6 +91,7 @@ export class Workspace {
       throw new WorkspaceError(`Path escapes workspace root: ${inputPath}`);
     }
 
+    // Tìm ancestor gần nhất đang tồn tại để realpath phần đã có (bắt được symlink).
     let ancestor = candidate;
     const missing: string[] = [];
     while (!existsSync(ancestor)) {
@@ -95,6 +110,7 @@ export class Workspace {
       throw new WorkspaceError(`Path escapes workspace root: ${inputPath}`);
     }
 
+    // Ghép lại phần chưa tồn tại và kiểm tra lần cuối sau khi đã resolve symlink.
     const finalPath = resolve(realAncestor, ...missing);
     if (!isInside(this.root, finalPath)) {
       throw new WorkspaceError(`Path escapes workspace root: ${inputPath}`);
@@ -108,6 +124,7 @@ export class Workspace {
       return real;
     }
 
+    // Đích có thể là symlink hỏng; nếu là symlink phải resolve thật để chặn escape.
     try {
       const stat = lstatSync(finalPath);
       if (stat.isSymbolicLink()) {
@@ -127,10 +144,15 @@ export class Workspace {
     return finalPath;
   }
 
+  /** Trả đường dẫn tương đối đã chuẩn hóa slash so với root. */
   relativePath(absolutePath: string): string {
     return normalizeSlashes(relative(this.root, absolutePath));
   }
 
+  /**
+   * Kiểm tra path có bị ignore không: thư mục mặc định (node_modules, .git, dist,
+   * coverage), file hệ thống và các pattern trong `.gitignore`.
+   */
   isIgnored(relPath: string): boolean {
     const normalized = normalizeRelative(relPath);
     if (!normalized || normalized === ".") {
@@ -164,7 +186,7 @@ export class Workspace {
     return false;
   }
 
-  /** Convenience helper used by tools: resolve and return rel + abs. */
+  /** Tiện ích cho tool: resolve và trả về cả đường dẫn tuyệt đối lẫn tương đối. */
   resolve(inputPath: string): { absolute: string; relative: string } {
     const absolute = this.resolvePath(inputPath);
     return { absolute, relative: this.relativePath(absolute) };

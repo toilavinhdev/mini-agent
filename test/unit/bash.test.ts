@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { ToolExecutor, ToolRegistry, createBashTool } from "../../src/tools/index.js";
 import { makePermissionEngine, makeTempDir } from "../helpers.js";
 
+/** Dựng workspace tạm + bash tool; mặc định tự động duyệt exec. */
 function setup(options?: Parameters<typeof createBashTool>[0]) {
   const root = makeTempDir();
   const registry = new ToolRegistry();

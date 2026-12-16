@@ -37,10 +37,18 @@ type AnthropicResponse = {
   usage?: { input_tokens?: unknown; output_tokens?: unknown };
 };
 
+/** Kiểm tra value là object thường (không phải mảng/null). */
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/**
+ * Chuyển message trung lập sang định dạng Anthropic Messages:
+ * - user → text.
+ * - assistant → text block + tool_use blocks.
+ * - tool result liên tiếp được gộp vào một user message chứa các tool_result blocks.
+ * - message role system được bỏ qua (system đã truyền riêng qua request.system).
+ */
 function toAnthropicMessages(messages: Message[]): AnthropicMessage[] {
   const result: AnthropicMessage[] = [];
 
@@ -80,6 +88,7 @@ function toAnthropicMessages(messages: Message[]): AnthropicMessage[] {
     }
 
     if (message.role === "tool") {
+      // Gom các tool message liên tiếp vào cùng một user message để đúng chuẩn Anthropic.
       const blocks: AnthropicContentBlock[] = [];
       let cursor = index;
       while (cursor < messages.length) {
@@ -103,6 +112,7 @@ function toAnthropicMessages(messages: Message[]): AnthropicMessage[] {
   return result;
 }
 
+/** Map stop_reason của Anthropic về kiểu trung lập; giá trị lạ coi như kết thúc bình thường. */
 function mapStopReason(reason: unknown): ModelStopReason {
   switch (reason) {
     case "tool_use":
@@ -119,6 +129,7 @@ function mapStopReason(reason: unknown): ModelStopReason {
   }
 }
 
+/** Phân loại HTTP error của provider theo kind để loop/UI xử lý thống nhất. */
 function errorKindForStatus(status: number): ModelError["kind"] {
   if (status === 401 || status === 403) {
     return "auth";
@@ -135,6 +146,7 @@ function errorKindForStatus(status: number): ModelError["kind"] {
   return "unknown";
 }
 
+/** Parse JSON response của Anthropic: lấy text, tool_use blocks, usage và stop reason. */
 function parseResponse(payload: unknown): ModelResponse {
   if (!isRecord(payload)) {
     throw new ModelError("unknown", "Provider response is not a JSON object");
@@ -180,6 +192,7 @@ function parseResponse(payload: unknown): ModelResponse {
   };
 }
 
+/** Adapter gọi Anthropic Messages API (có thể trỏ vào DeepSeek `/anthropic`). */
 export class AnthropicModelClient implements ModelClient {
   private readonly baseUrl: string;
   private readonly apiKey: string;
@@ -187,6 +200,7 @@ export class AnthropicModelClient implements ModelClient {
   private readonly maxTokens: number;
   private readonly fetchImpl: FetchLike;
 
+  /** Lưu cấu hình client; cho phép inject `fetchImpl` để test bằng mock HTTP server. */
   constructor(options: AnthropicModelClientOptions) {
     this.baseUrl = options.baseUrl.replace(/\/+$/, "");
     this.apiKey = options.apiKey;
@@ -195,7 +209,12 @@ export class AnthropicModelClient implements ModelClient {
     this.fetchImpl = options.fetchImpl ?? fetch;
   }
 
+  /**
+   * Gửi request dạng Anthropic Messages và chuẩn hóa response/lỗi.
+   * Gửi cả `x-api-key` và `Authorization: Bearer` để tương thích Anthropic và DeepSeek.
+   */
   async complete(req: ModelRequest, signal?: AbortSignal): Promise<ModelResponse> {
+    // Gộp system prompt chính và các message system (nếu có) vào field `system`.
     const systemMessages = req.messages
       .filter((message) => message.role === "system")
       .map((message) => message.content);
@@ -215,6 +234,7 @@ export class AnthropicModelClient implements ModelClient {
 
     let response: Response;
     try {
+      // Nhờ fetch: lỗi mạng/abort được bọc thành ModelError kind network.
       response = await this.fetchImpl(`${this.baseUrl}/v1/messages`, {
         method: "POST",
         headers: {
@@ -231,6 +251,7 @@ export class AnthropicModelClient implements ModelClient {
       throw new ModelError("network", `Provider request failed: ${message}`, { cause: error });
     }
 
+    // Đọc body lỗi có giới hạn để tránh log quá dài, sau đó map sang ModelError.
     if (!response.ok) {
       let bodyText: string;
       try {
@@ -257,6 +278,7 @@ export class AnthropicModelClient implements ModelClient {
   }
 }
 
+/** Tạo client từ config, đọc API key từ biến môi trường được khai báo trong `model.apiKeyEnv`. */
 export function createAnthropicClientFromConfig(
   config: Config,
   env: NodeJS.ProcessEnv = process.env,

@@ -1,3 +1,4 @@
+// Schema cấu hình: mọi object đều `.strict()` để từ chối field lạ.
 import { z } from "zod";
 
 export const actionClassSchema = z.enum(["read", "write", "exec", "network"]);
@@ -10,6 +11,7 @@ const urlSchema = z.string().refine((value) => URL.canParse(value), {
   message: "must be a valid URL",
 });
 
+// Giá theo model, đơn vị USD trên một triệu token.
 const pricingSchema = z
   .object({
     inputPerMillionUsd: z.number().nonnegative(),
@@ -28,6 +30,7 @@ const modelSchema = z
   })
   .strict();
 
+// Giới hạn vận hành; timeout bash mặc định không được vượt timeout tối đa.
 const limitsSchema = z
   .object({
     maxStepsPerTurn: z.number().int().positive(),
@@ -48,6 +51,7 @@ const limitsSchema = z
     path: ["bashTimeoutMs"],
   });
 
+// Rule permission: các field trong `match` kết hợp theo kiểu AND.
 const permissionMatchSchema = z
   .object({
     actionClass: actionClassSchema.optional(),
@@ -78,6 +82,7 @@ const permissionsSchema = z
   })
   .strict();
 
+// Cấu hình gốc sau khi đã gộp các lớp và validate.
 export const configSchema = z
   .object({
     model: modelSchema,

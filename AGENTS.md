@@ -69,6 +69,20 @@ user; record new decisions there.
 - **C8:** the core is UI-independent; the UI consumes an event stream and supplies
   permission callbacks.
 
+## Code comments
+
+- Write all code comments in **Vietnamese**.
+- Every class, method, exported function, and non-trivial internal function in `src/`
+  must have a short summary comment describing its behavior/contract (JSDoc `/** ... */`
+  preferred). Keep summaries concise; do not narrate obvious implementation details.
+- Add short comments at logical blocks inside functions so a developer can follow the
+  flow. Where logic is tricky (diff algorithm, permission precedence, layered config
+  merge, Anthropic message mapping, cancellation/loop detection), explain the behavior
+  more deeply, briefly.
+- Avoid redundant comments that just restate a line; update comments when behavior changes.
+- In tests, add comments only for non-obvious setup, timing, or assertions; test names
+  carry the main description.
+
 ## Tooling and testing
 
 - Dependencies are minimal: runtime `zod`; dev `typescript`, `tsx`, `vitest`, `eslint`,
@@ -108,7 +122,8 @@ If pricing or usage is missing, skip the cost check and rely on step limits.
 - Never commit `.env`, keys, tokens, or credentials. Respect the global pre-commit hook.
 - Do not commit or push unless the user asks explicitly. Do not force-push or amend
   commits unless explicitly requested.
-- When implementing a plan task, update its status in `docs/status.md` (Todo →
+- When implementing a plan task, keep comments in Vietnamese and update summaries for
+  functions/classes you add or change, then update its status in `docs/status.md` (Todo →
   In Progress → Done), append the session log, and refresh the handoff section before
   ending a session. Do not mark Done until the acceptance criteria are verified.
 - Report honestly: what was done, what was not, and what was not verified.

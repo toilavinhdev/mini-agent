@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+// Entrypoint binary: chạy CLI và báo lỗi gọn nếu khởi động thất bại.
 import { startCli } from "./ui/cli.js";
 
 startCli().catch((error: unknown) => {

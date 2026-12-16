@@ -20,6 +20,7 @@ const bashSchema = z
   })
   .strict();
 
+/** Nối chunk vào buffer nhưng giữ tổng kích thước không vượt maxBytes. */
 function appendCapped(current: string, chunk: Buffer, maxBytes: number): string {
   if (Buffer.byteLength(current, "utf8") >= maxBytes) {
     return current;
@@ -35,6 +36,10 @@ function appendCapped(current: string, chunk: Buffer, maxBytes: number): string 
     .replace(/\uFFFD$/, "");
 }
 
+/**
+ * Kill cả nhóm tiến trình (khi chạy detached trên POSIX) để lệnh con như `sleep`
+ * cũng bị dừng theo, không để lại tiến trình mồ côi.
+ */
 function killProcessTree(child: ChildProcess, detached: boolean): void {
   if (child.pid === undefined) {
     return;
@@ -54,6 +59,7 @@ function killProcessTree(child: ChildProcess, detached: boolean): void {
   }
 }
 
+/** Tạo tool `bash`: chạy lệnh trong workspace, giới hạn timeout và bắt stdout/stderr. */
 export function createBashTool(options: BashToolOptions = {}): ToolDef<z.infer<typeof bashSchema>> {
   const defaultTimeoutMs = options.defaultTimeoutMs ?? DEFAULT_TIMEOUT_MS;
   const maxTimeoutMs = options.maxTimeoutMs ?? DEFAULT_MAX_TIMEOUT_MS;
@@ -64,9 +70,11 @@ export function createBashTool(options: BashToolOptions = {}): ToolDef<z.infer<t
     description: "Run a shell command in the workspace with a timeout.",
     actionClass: "exec",
     inputSchema: bashSchema,
+    /** Mô tả ngắn để hiển thị trên prompt permission. */
     describe(input) {
       return `Run command: ${input.command}`;
     },
+    /** Chạy lệnh shell, trả exit code/signal kèm stdout/stderr đã giới hạn kích thước. */
     async execute(input, ctx): Promise<ToolOutput> {
       const workspace = new Workspace(ctx.workspaceRoot);
       const requested = input.timeoutMs ?? defaultTimeoutMs;
@@ -82,21 +90,25 @@ export function createBashTool(options: BashToolOptions = {}): ToolDef<z.infer<t
           env: process.env,
         });
 
+        // Ghi output có giới hạn để lệnh in vô hạn không làm tràn bộ nhớ.
         let stdout = "";
         let stderr = "";
         let timedOut = false;
         let aborted = false;
         let settled = false;
 
+        /** Kill process group hiện tại (dùng cho cả timeout và abort). */
         const kill = () => {
           killProcessTree(child, detached);
         };
 
+        // Timeout và abort đều kill process group; close event sau đó mới resolve.
         const timer = setTimeout(() => {
           timedOut = true;
           kill();
         }, timeoutMs);
 
+        /** Callback khi turn bị hủy: đánh dấu và kill process group. */
         const onAbort = () => {
           aborted = true;
           kill();
@@ -109,6 +121,7 @@ export function createBashTool(options: BashToolOptions = {}): ToolDef<z.infer<t
           }
         }
 
+        /** Dọn timer và listener abort sau khi tiến trình đóng hoặc lỗi. */
         const cleanup = () => {
           clearTimeout(timer);
           ctx.signal?.removeEventListener("abort", onAbort);
@@ -136,6 +149,7 @@ export function createBashTool(options: BashToolOptions = {}): ToolDef<z.infer<t
           }
           settled = true;
           cleanup();
+          // Định dạng kết quả dạng text để model đọc được cả exit code lẫn output.
           const lines = [`exit code: ${code === null ? "none" : code}`];
           if (signal) {
             lines.push(`signal: ${signal}`);

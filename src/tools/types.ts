@@ -1,3 +1,4 @@
+// Kiểu dữ liệu tool dùng chung; đặt ở đây để tools không phụ thuộc module model.
 import type { ZodType } from "zod";
 import type { ActionClass } from "../config/schema.js";
 import type { Logger } from "../logging/index.js";
@@ -8,6 +9,7 @@ export type ToolCall = {
   arguments: unknown;
 };
 
+// Envelope kết quả: luôn đúng một result cho mỗi tool call.
 export type ToolResult = {
   toolCallId: string;
   status: "ok" | "error" | "denied" | "cancelled";
@@ -16,6 +18,7 @@ export type ToolResult = {
   meta?: Record<string, unknown>;
 };
 
+// Mô tả tool gửi cho model: JSON Schema được sinh từ zod inputSchema.
 export type ToolSpec = {
   name: string;
   description: string;
@@ -34,6 +37,10 @@ export type ToolOutput = {
   meta?: Record<string, unknown>;
 };
 
+/**
+ * Định nghĩa một tool: schema để validate input, actionClass cho permission,
+ * mô tả/preview cho UI duyệt và hàm execute.
+ */
 export interface ToolDef<I = unknown> {
   name: string;
   description: string;

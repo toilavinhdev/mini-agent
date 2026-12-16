@@ -17,6 +17,10 @@ const HELP_TEXT = [
   "  Ctrl+C  Cancel the current turn; press twice when idle to exit",
 ].join("\n");
 
+/**
+ * REPL terminal: nhận input, chạy turn qua callback, xử lý lệnh /help /exit,
+ * prompt permission y/N và Ctrl+C.
+ */
 export class Repl {
   private readonly rl: Interface;
   private readonly output: NodeJS.WritableStream;
@@ -28,6 +32,7 @@ export class Repl {
   private pendingPermission?: (decision: ApprovalDecision) => void;
   private closeResolve?: () => void;
 
+  /** Khởi tạo readline interface và nối các sự kiện line/SIGINT/close. */
   constructor(options: ReplOptions) {
     this.output = options.output;
     this.runTurn = options.runTurn;
@@ -37,12 +42,14 @@ export class Repl {
       terminal: options.terminal ?? false,
       crlfDelay: Infinity,
     });
+    // Mỗi dòng input đi qua handleLine; Ctrl+C đi qua handleInterrupt.
     this.rl.on("line", (line) => {
       void this.handleLine(line);
     });
     this.rl.on("SIGINT", () => {
       this.handleInterrupt();
     });
+    // Khi đóng readline: deny permission đang chờ và giải phóng promise start().
     this.rl.on("close", () => {
       this.closed = true;
       if (this.pendingPermission) {
@@ -54,10 +61,12 @@ export class Repl {
     });
   }
 
+  /** Cho biết một turn đang chạy hay không. */
   get isBusy(): boolean {
     return this.busy;
   }
 
+  /** Bắt đầu vòng readline; promise resolve khi REPL đóng. */
   start(): Promise<void> {
     return new Promise<void>((resolve) => {
       this.closeResolve = resolve;
@@ -65,6 +74,7 @@ export class Repl {
     });
   }
 
+  /** Đóng REPL: abort turn hiện tại, resolve permission đang chờ và close readline. */
   close(): void {
     if (this.closed) {
       return;
@@ -73,19 +83,28 @@ export class Repl {
     this.rl.close();
   }
 
+  /** Ghi text ra output. */
   private write(text: string): void {
     this.output.write(text);
   }
 
+  /** In prompt `> ` nếu REPL chưa đóng. */
   private prompt(): void {
     if (!this.closed) {
       this.write("> ");
     }
   }
 
+  /**
+   * Xử lý một dòng input theo thứ tự ưu tiên:
+   * 1. Đang chờ trả lời permission → dòng này là y/n.
+   * 2. Đang chạy turn → thông báo chờ (chen chỉ dẫn là P2).
+   * 3. Rảnh → lệnh `/...`, hoặc bắt đầu turn mới.
+   */
   private async handleLine(rawLine: string): Promise<void> {
     const line = rawLine.trim();
 
+    // Chỉ nhận y/yes là allow; mọi câu trả lời khác đều deny để an toàn.
     if (this.pendingPermission) {
       const resolve = this.pendingPermission;
       this.pendingPermission = undefined;
@@ -114,6 +133,7 @@ export class Repl {
     await this.executeTurn(line);
   }
 
+  /** Xử lý các lệnh bắt đầu bằng `/`: /help, /exit (hoặc /quit). */
   private handleCommand(line: string): void {
     const command = line.split(/\s+/)[0]?.toLowerCase() ?? "";
     switch (command) {
@@ -132,6 +152,10 @@ export class Repl {
     }
   }
 
+  /**
+   * Chạy một turn với AbortController riêng; luôn giải phóng trạng thái busy
+   * và in prompt lại sau khi turn kết thúc hoặc lỗi.
+   */
   private async executeTurn(input: string): Promise<void> {
     this.busy = true;
     const controller = new AbortController();
@@ -152,16 +176,22 @@ export class Repl {
     }
   }
 
+  /** Hiển thị prompt duyệt và chờ người dùng trả lời y/N (trả về Promise). */
   requestPermission(request: PermissionRequest): Promise<ApprovalDecision> {
     if (this.closed) {
       return Promise.resolve("deny");
     }
+    // Lưu resolver để handleLine định tuyến câu trả lời kế tiếp vào đây.
     this.write(formatPermissionPrompt(request.summary, request.preview));
     return new Promise<ApprovalDecision>((resolve) => {
       this.pendingPermission = resolve;
     });
   }
 
+  /**
+   * Xử lý Ctrl+C: đang chạy turn thì abort (và deny permission đang chờ);
+   * đang rảnh thì lần đầu in gợi ý, lần thứ hai thoát.
+   */
   handleInterrupt(): void {
     if (this.closed) {
       return;

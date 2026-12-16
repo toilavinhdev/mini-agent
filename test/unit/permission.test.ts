@@ -25,6 +25,7 @@ const mockInputSchema = z
   })
   .strict();
 
+/** Tạo tool giả với actionClass cho trước để test rule permission. */
 function mockTool(name: string, actionClass: ToolDef["actionClass"]): ToolDef {
   return {
     name,
@@ -126,6 +127,7 @@ describe("PermissionEngine", () => {
   });
 });
 
+/** Dựng executor với tool file thật và ghi lại các permission request. */
 function setupExecutor(options?: {
   requestApproval?: ApprovalHandler;
   settings?: PermissionSettings;

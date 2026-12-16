@@ -12,10 +12,12 @@ import { makePermissionEngine, makeTempDir, makeTestConfig } from "../helpers.js
 
 const defaultUsage: TokenUsage = { inputTokens: 10, outputTokens: 5 };
 
+/** Tạo response kết thúc turn, không gọi tool. */
 function textResponse(text: string, usage: TokenUsage = defaultUsage): ModelResponse {
   return { text, toolCalls: [], stopReason: "end", usage };
 }
 
+/** Tạo response có một hoặc nhiều tool call. */
 function toolResponse(
   calls: ModelResponse["toolCalls"],
   options: { text?: string; usage?: TokenUsage } = {},
@@ -28,6 +30,7 @@ function toolResponse(
   };
 }
 
+/** Dựng harness AgentLoop với FakeModelClient, registry tool mẫu và events ghi lại. */
 function setup(
   script: ConstructorParameters<typeof FakeModelClient>[0],
   options: {

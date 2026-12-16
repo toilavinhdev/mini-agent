@@ -1,12 +1,16 @@
+// Render sự kiện agent ra terminal dạng text; không giữ trạng thái.
 import type { AgentEvent } from "../agent/events.js";
 import type { ToolResult } from "../tools/types.js";
 
+// Giới hạn nội dung tool_result hiển thị trên terminal để tránh spam màn hình.
 const MAX_UI_RESULT_CHARS = 2000;
 
+/** Bọc text bằng mã màu ANSI nếu terminal hỗ trợ màu. */
 function ansi(enabled: boolean, code: string, text: string): string {
   return enabled ? `\x1b[${code}m${text}\x1b[0m` : text;
 }
 
+/** Rút gọn arguments của tool call thành một dòng ngắn để hiển thị. */
 function summarizeArgs(args: unknown): string {
   if (args === undefined) {
     return "";
@@ -23,6 +27,7 @@ function summarizeArgs(args: unknown): string {
   return text;
 }
 
+/** Thụt lề nội dung tool result và cắt bớt nếu quá dài. */
 function formatContent(content: string): string {
   if (content.length === 0) {
     return "  (empty)";
@@ -37,6 +42,7 @@ function formatContent(content: string): string {
     .join("\n");
 }
 
+/** Chọn mã màu ANSI theo trạng thái tool result. */
 function statusColor(status: ToolResult["status"]): string {
   switch (status) {
     case "ok":
@@ -50,6 +56,10 @@ function statusColor(status: ToolResult["status"]): string {
   }
 }
 
+/**
+ * Render một sự kiện của agent ra output dạng text (có thể tô màu).
+ * Chỉ đọc dữ liệu từ event; UI khác có thể thay thế hàm này.
+ */
 export function renderEvent(event: AgentEvent, output: NodeJS.WritableStream, color = false): void {
   switch (event.type) {
     case "turn_start":
@@ -68,6 +78,7 @@ export function renderEvent(event: AgentEvent, output: NodeJS.WritableStream, co
       );
       break;
     case "tool_result": {
+      // Hiển thị trạng thái, cờ truncated và nội dung đã thụt lề.
       const status = event.result.status;
       const label = ansi(color, statusColor(status), `[${status}]`);
       const truncated = event.result.truncated ? " (output truncated)" : "";
@@ -77,6 +88,7 @@ export function renderEvent(event: AgentEvent, output: NodeJS.WritableStream, co
       break;
     }
     case "turn_end": {
+      // Tóm tắt lý do dừng, số bước, token và chi phí turn/phiên.
       const usage = event.usage;
       const session = event.sessionUsage;
       const parts = [
@@ -97,6 +109,7 @@ export function renderEvent(event: AgentEvent, output: NodeJS.WritableStream, co
   }
 }
 
+/** Định dạng prompt xin phép trên terminal kèm preview (diff/nội dung) nếu có. */
 export function formatPermissionPrompt(summary: string, preview?: string): string {
   const lines = [`\nPermission required: ${summary}`];
   if (preview) {

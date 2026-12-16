@@ -1,3 +1,4 @@
+// Sự kiện phát ra từ agent loop; UI/log chỉ tiêu thụ các sự kiện này.
 import type { ModelResponse } from "../model/types.js";
 import type { ToolCall, ToolResult } from "../tools/types.js";
 import type { UsageTotals } from "./usage.js";

@@ -4,6 +4,7 @@ import type { TurnResult } from "../../src/agent/index.js";
 import { formatPermissionPrompt, renderEvent } from "../../src/ui/render.js";
 import { Repl } from "../../src/ui/repl.js";
 
+/** Tạo output stream thu thập text đã ghi để assert. */
 function collectOutput() {
   const output = new PassThrough();
   let text = "";
@@ -18,6 +19,7 @@ function collectOutput() {
   };
 }
 
+/** Poll điều kiện cho tới khi đúng hoặc timeout (dùng cho test bất đồng bộ). */
 async function waitUntil(predicate: () => boolean, timeoutMs = 2000): Promise<void> {
   const started = Date.now();
   while (!predicate()) {
@@ -28,6 +30,7 @@ async function waitUntil(predicate: () => boolean, timeoutMs = 2000): Promise<vo
   }
 }
 
+/** Tạo TurnResult mẫu với usage/cost cố định. */
 function turnResult(overrides: Partial<TurnResult> = {}): TurnResult {
   return {
     reason: "end",

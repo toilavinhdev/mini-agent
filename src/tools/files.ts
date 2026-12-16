@@ -5,6 +5,7 @@ import { Workspace, WorkspaceError, matchesGlob } from "../workspace/index.js";
 import { simpleDiff } from "./diff.js";
 import type { ToolCtx, ToolDef } from "./types.js";
 
+// Các tool đọc/ghi file thuộc workspace; mọi đường dẫn đều đi qua Workspace.resolve.
 export interface FileToolLimits {
   maxGrepMatches: number;
   maxFindResults: number;
@@ -17,10 +18,12 @@ export const DEFAULT_FILE_TOOL_LIMITS: FileToolLimits = {
   maxListEntries: 500,
 };
 
+/** Tạo Workspace từ workspaceRoot trong context của tool. */
 function getWorkspace(ctx: ToolCtx): Workspace {
   return new Workspace(ctx.workspaceRoot);
 }
 
+/** Lấy mã lỗi errno (ENOENT, EISDIR...) từ lỗi fs nếu có. */
 function errnoCode(error: unknown): string | undefined {
   if (typeof error === "object" && error !== null && "code" in error) {
     const code = (error as { code?: unknown }).code;
@@ -29,6 +32,7 @@ function errnoCode(error: unknown): string | undefined {
   return undefined;
 }
 
+/** Đếm số lần chuỗi `needle` xuất hiện (không chồng lấn) trong `content`. */
 function countOccurrences(content: string, needle: string): number {
   let count = 0;
   let index = content.indexOf(needle);
@@ -39,6 +43,7 @@ function countOccurrences(content: string, needle: string): number {
   return count;
 }
 
+/** Chuyển lỗi fs thành thông báo thân thiện cho model; giữ nguyên WorkspaceError. */
 function wrapFsError(error: unknown, inputPath: string): never {
   if (error instanceof WorkspaceError) {
     throw error;
@@ -58,11 +63,16 @@ function wrapFsError(error: unknown, inputPath: string): never {
 
 type FileEntry = { absolute: string; relative: string };
 
+/**
+ * Duyệt file trong cây thư mục theo thứ tự tên, bỏ qua path bị ignore.
+ * Callback trả `false` để dừng sớm (khi chạm giới hạn kết quả).
+ */
 async function walkFiles(
   workspace: Workspace,
   startAbsolute: string,
   onFile: (entry: FileEntry) => boolean | Promise<boolean>,
 ): Promise<void> {
+  // Hàm đệ quy duyệt một thư mục; trả false khi callback yêu cầu dừng.
   const visit = async (dirAbsolute: string, relPrefix: string): Promise<boolean> => {
     const entries = await readdir(dirAbsolute, { withFileTypes: true });
     entries.sort((left, right) => left.name.localeCompare(right.name));
@@ -134,17 +144,21 @@ const editFileSchema = z
   })
   .strict();
 
+/** Tạo đủ bộ tool file P0; các giới hạn có thể override để test. */
 export function createFileTools(overrides: Partial<FileToolLimits> = {}): ToolDef[] {
   const limits: FileToolLimits = { ...DEFAULT_FILE_TOOL_LIMITS, ...overrides };
 
+  /** Tool đọc file văn bản, hỗ trợ cắt theo dòng (offset 1-based). */
   const readFileTool: ToolDef<z.infer<typeof readFileSchema>> = {
     name: "read_file",
     description: "Read a text file, optionally a slice of lines (offset is 1-based).",
     actionClass: "read",
     inputSchema: readFileSchema,
+    /** Mô tả ngắn cho prompt permission/UI. */
     describe(input) {
       return `Read ${input.path}`;
     },
+    /** Đọc file và trả đoạn dòng theo offset/limit; lỗi rõ nếu thiếu hoặc là thư mục. */
     async execute(input, ctx) {
       const workspace = getWorkspace(ctx);
       const target = workspace.resolve(input.path);
@@ -158,6 +172,7 @@ export function createFileTools(overrides: Partial<FileToolLimits> = {}): ToolDe
       } catch (error) {
         wrapFsError(error, input.path);
       }
+      // Cắt dòng theo offset 1-based; không truyền limit thì lấy tới hết file.
       const lines = content.split(/\r?\n/);
       const offset = input.offset ?? 1;
       const startIndex = offset - 1;
@@ -170,14 +185,17 @@ export function createFileTools(overrides: Partial<FileToolLimits> = {}): ToolDe
     },
   };
 
+  /** Tool liệt kê thư mục theo độ sâu, có giới hạn số entry và bỏ path ignore. */
   const listDirTool: ToolDef<z.infer<typeof listDirSchema>> = {
     name: "list_dir",
     description: "List files and directories under a path, bounded by depth and entry count.",
     actionClass: "read",
     inputSchema: listDirSchema,
+    /** Mô tả ngắn cho prompt permission/UI. */
     describe(input) {
       return `List ${input.path ?? "."}`;
     },
+    /** Duyệt đệ quy tới depth, dừng khi chạm maxListEntries và ghi chú nếu bị cắt. */
     async execute(input, ctx) {
       const workspace = getWorkspace(ctx);
       const target = workspace.resolve(input.path ?? ".");
@@ -190,6 +208,7 @@ export function createFileTools(overrides: Partial<FileToolLimits> = {}): ToolDe
         wrapFsError(error, input.path ?? ".");
       }
 
+      // BFS/DFS đệ quy theo độ sâu còn lại; dừng ngay khi đủ số entry.
       const maxDepth = input.depth ?? 1;
       const results: string[] = [];
       let truncated = false;
@@ -232,14 +251,17 @@ export function createFileTools(overrides: Partial<FileToolLimits> = {}): ToolDe
     },
   };
 
+  /** Tool tìm file theo glob pattern, trả đường dẫn tương đối so với workspace root. */
   const findFilesTool: ToolDef<z.infer<typeof findFilesSchema>> = {
     name: "find_files",
     description: "Find files by glob pattern, relative to the workspace root.",
     actionClass: "read",
     inputSchema: findFilesSchema,
+    /** Mô tả ngắn cho prompt permission/UI. */
     describe(input) {
       return `Find files matching ${input.pattern}`;
     },
+    /** Đi qua cây file, lọc theo glob và dừng ở maxFindResults. */
     async execute(input, ctx) {
       const workspace = getWorkspace(ctx);
       const target = workspace.resolve(input.path ?? ".");
@@ -279,14 +301,17 @@ export function createFileTools(overrides: Partial<FileToolLimits> = {}): ToolDe
     },
   };
 
+  /** Tool tìm nội dung bằng regex, trả kết quả dạng `file:dòng:nội dung`. */
   const grepTool: ToolDef<z.infer<typeof grepSchema>> = {
     name: "grep",
     description: "Search file contents with a regular expression and return file:line:match.",
     actionClass: "read",
     inputSchema: grepSchema,
+    /** Mô tả ngắn cho prompt permission/UI. */
     describe(input) {
       return `Search ${input.pattern} in ${input.path ?? "."}`;
     },
+    /** Tìm trong 1 file hoặc cả cây thư mục, bỏ qua file binary/ignore, dừng ở maxGrepMatches. */
     async execute(input, ctx) {
       const workspace = getWorkspace(ctx);
       const target = workspace.resolve(input.path ?? ".");
@@ -303,6 +328,7 @@ export function createFileTools(overrides: Partial<FileToolLimits> = {}): ToolDe
       const matches: string[] = [];
       let truncated = false;
 
+      // Hàm tìm trong một file; trả false để dừng toàn bộ walk khi chạm giới hạn.
       const searchFile = async (file: FileEntry): Promise<boolean> => {
         if (input.glob && !matchesGlob(file.relative, input.glob)) {
           return true;
@@ -313,6 +339,7 @@ export function createFileTools(overrides: Partial<FileToolLimits> = {}): ToolDe
         } catch {
           return true;
         }
+        // Bỏ qua file có byte NUL (thường là binary) để tránh kết quả rác.
         if (content.includes("\u0000")) {
           return true;
         }
@@ -352,15 +379,18 @@ export function createFileTools(overrides: Partial<FileToolLimits> = {}): ToolDe
     },
   };
 
+  /** Tool tạo mới hoặc ghi đè file; tự tạo thư mục cha nếu cần. */
   const writeFileTool: ToolDef<z.infer<typeof writeFileSchema>> = {
     name: "write_file",
     description: "Create or overwrite a file with the given content.",
     actionClass: "write",
     inputSchema: writeFileSchema,
+    /** Mô tả ngắn cho prompt permission/UI. */
     describe(input) {
       const bytes = Buffer.byteLength(input.content, "utf8");
       return `Write ${input.path} (${bytes} bytes)`;
     },
+    /** Tạo diff giữa nội dung hiện có (nếu có) và nội dung mới để xin duyệt. */
     async preview(input, ctx) {
       const workspace = getWorkspace(ctx);
       const target = workspace.resolve(input.path);
@@ -368,16 +398,19 @@ export function createFileTools(overrides: Partial<FileToolLimits> = {}): ToolDe
       try {
         existing = await readFile(target.absolute, "utf8");
       } catch (error) {
+        // File mới chưa tồn tại thì coi như nội dung cũ rỗng.
         if (errnoCode(error) !== "ENOENT") {
           wrapFsError(error, input.path);
         }
       }
       return simpleDiff(target.relative, existing, input.content);
     },
+    /** Ghi nội dung file (tạo thư mục cha); từ chối nếu đích là thư mục. */
     async execute(input, ctx) {
       const workspace = getWorkspace(ctx);
       const target = workspace.resolve(input.path);
       try {
+        // Kiểm tra nếu đích đã tồn tại và là thư mục thì không ghi đè.
         try {
           const existing = await stat(target.absolute);
           if (existing.isDirectory()) {
@@ -401,15 +434,18 @@ export function createFileTools(overrides: Partial<FileToolLimits> = {}): ToolDe
     },
   };
 
+  /** Tool sửa chính xác một đoạn; bắt buộc oldText khớp duy nhất để tránh sửa mơ hồ. */
   const editFileTool: ToolDef<z.infer<typeof editFileSchema>> = {
     name: "edit_file",
     description:
       "Replace exactly one occurrence of oldText with newText in a file. Fails unless the match is unique.",
     actionClass: "write",
     inputSchema: editFileSchema,
+    /** Mô tả ngắn cho prompt permission/UI. */
     describe(input) {
       return `Edit ${input.path} (replace unique match)`;
     },
+    /** Tạo diff thay thế dự kiến; nếu oldText không khớp duy nhất thì trả thông báo lỗi. */
     async preview(input, ctx) {
       const workspace = getWorkspace(ctx);
       const target = workspace.resolve(input.path);
@@ -430,6 +466,7 @@ export function createFileTools(overrides: Partial<FileToolLimits> = {}): ToolDe
         content.slice(firstIndex + input.oldText.length);
       return simpleDiff(target.relative, content, updated);
     },
+    /** Đọc file, bắt buộc oldText khớp đúng 1 lần rồi ghi nội dung đã thay thế. */
     async execute(input, ctx) {
       const workspace = getWorkspace(ctx);
       const target = workspace.resolve(input.path);
@@ -440,6 +477,7 @@ export function createFileTools(overrides: Partial<FileToolLimits> = {}): ToolDe
         wrapFsError(error, input.path);
       }
 
+      // 0 khớp hoặc >1 khớp đều là lỗi để model biết cần đọc lại file/chỉnh oldText.
       const count = countOccurrences(content, input.oldText);
       if (count === 0) {
         throw new Error(`oldText not found in ${target.relative}`);

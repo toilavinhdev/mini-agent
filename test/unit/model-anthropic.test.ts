@@ -17,6 +17,7 @@ interface CapturedRequest {
   body: Record<string, unknown>;
 }
 
+/** Dựng mock HTTP server tạm, ghi lại request và tự đóng sau khi test xong. */
 async function withServer(
   handler: (req: IncomingMessage, res: ServerResponse, body: string) => void,
   run: (baseUrl: string, captured: CapturedRequest[]) => Promise<void>,
@@ -54,6 +55,7 @@ async function withServer(
   }
 }
 
+/** Tạo ModelRequest mẫu với một tool echo để test adapter. */
 function makeRequest(messages: Message[] = [{ role: "user", content: "hi" }]): ModelRequest {
   return {
     model: "deepseek-chat",

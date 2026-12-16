@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ConfigError, DEFAULT_CONFIG_PATH, loadConfig } from "../../src/config/index.js";
 
+/** Tạo cặp thư mục home/project tạm cho test ưu tiên config. */
 function makeWorkspace() {
   const root = mkdtempSync(join(tmpdir(), "mini-agent-config-"));
   const home = join(root, "home");
@@ -13,6 +14,7 @@ function makeWorkspace() {
   return { root, home, cwd };
 }
 
+/** Ghi object JSON ra file, tự tạo thư mục cha. */
 function writeJson(path: string, value: unknown) {
   mkdirSync(join(path, ".."), { recursive: true });
   writeFileSync(path, JSON.stringify(value), "utf8");

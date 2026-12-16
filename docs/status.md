@@ -81,6 +81,7 @@ Chỉ ghi ở đây các quyết định nhỏ phát sinh trong quá trình làm
 | 2026-12-16 | Adapter Anthropic gửi cả `x-api-key` và `Authorization: Bearer`; `ToolSpec`/`ToolCall`/`ToolResult` đặt ở `tools/types.ts` để tools không import model | Tương thích DeepSeek Anthropic endpoint; giữ đúng import boundary |
 | 2026-12-16 | Permission matching: actionClass weight 1, tool/path/commandPrefix weight 2; specificity cao thắng, cùng specificity thì deny > ask > allow | Đáp ứng “rule cụ thể hơn thắng rule chung hơn” + thứ tự ưu tiên |
 | 2026-12-16 | `turn_end` event mang thêm `sessionUsage`; REPL terminal mode bật khi cả input/output là TTY; test dùng terminal=false | Hiển thị cost phiên trên CLI; test ổn định |
+| 2026-12-16 | Quy ước comment code: tiếng Việt; mọi function/method/class có summary ngắn; comment theo nhịp logic, chỗ rối comment sâu hơn; test chỉ comment phần khó hiểu | Yêu cầu người dùng |
 
 ## 4. Trạng thái working tree
 

@@ -1,3 +1,4 @@
+// Kiểu dữ liệu trung lập giữa các provider; adapter tự chuyển đổi sang định dạng cụ thể.
 import type { ToolCall, ToolSpec } from "../tools/types.js";
 
 export type TextMessage = { role: "system" | "user"; content: string };
@@ -42,6 +43,7 @@ export type ModelErrorKind =
   | "invalid_request"
   | "unknown";
 
+/** Lỗi provider đã chuẩn hóa để loop/UI quyết định thông báo hoặc retry. */
 export class ModelError extends Error {
   readonly kind: ModelErrorKind;
   readonly status?: number;

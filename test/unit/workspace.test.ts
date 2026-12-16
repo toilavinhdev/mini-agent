@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { Workspace, WorkspaceError, matchesGlob } from "../../src/workspace/index.js";
 import { makeTempDir } from "../helpers.js";
 
+/** Tạo cây thư mục mẫu gồm file thường, thư mục ignore và `.gitignore`. */
 function makeWorkspace() {
   const parent = makeTempDir();
   const root = join(parent, "repo");

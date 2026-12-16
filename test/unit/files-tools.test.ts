@@ -9,6 +9,7 @@ import {
 } from "../../src/tools/index.js";
 import { makePermissionEngine, makeTempDir } from "../helpers.js";
 
+/** Dựng workspace tạm + đủ tool file; mặc định tự động duyệt thao tác ghi. */
 function setup(options?: {
   maxOutputBytes?: number;
   limits?: Parameters<typeof createFileTools>[0];

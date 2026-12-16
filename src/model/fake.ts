@@ -5,10 +5,15 @@ export type FakeScriptEntry =
   | Error
   | ((req: ModelRequest, signal?: AbortSignal) => ModelResponse | Promise<ModelResponse>);
 
+/**
+ * Model giả lập theo script cố định dùng cho test và integration test:
+ * mỗi lần gọi lấy một entry (response, Error hoặc hàm async) và ghi lại request.
+ */
 export class FakeModelClient implements ModelClient {
   readonly requests: ModelRequest[] = [];
   private readonly script: FakeScriptEntry[];
 
+  /** Nhận bản sao script để test có thể kiểm tra `remaining` sau khi chạy. */
   constructor(script: FakeScriptEntry[]) {
     this.script = [...script];
   }
@@ -17,6 +22,7 @@ export class FakeModelClient implements ModelClient {
     return this.script.length;
   }
 
+  /** Trả entry kế tiếp trong script; nếu đã aborted thì ném AbortError như provider thật. */
   async complete(req: ModelRequest, signal?: AbortSignal): Promise<ModelResponse> {
     this.requests.push(req);
     if (signal?.aborted) {

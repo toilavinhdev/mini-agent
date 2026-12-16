@@ -29,6 +29,10 @@ const DECISION_PRIORITY: Record<PermissionDecision, number> = {
   allow: 1,
 };
 
+/**
+ * Điểm độ cụ thể của rule: actionClass = 1; tool/path/commandPrefix = 2.
+ * Rule càng cụ thể càng thắng rule chung (ví dụ path thắng actionClass).
+ */
 function ruleSpecificity(rule: PermissionRule): number {
   const match = rule.match;
   let score = 0;
@@ -47,6 +51,7 @@ function ruleSpecificity(rule: PermissionRule): number {
   return score;
 }
 
+/** Lấy arguments của tool call dưới dạng object để đọc path/command an toàn. */
 function argumentsRecord(call: ToolCall): Record<string, unknown> {
   if (
     typeof call.arguments === "object" &&
@@ -58,6 +63,10 @@ function argumentsRecord(call: ToolCall): Record<string, unknown> {
   return {};
 }
 
+/**
+ * Chuẩn hóa path trong arguments để so rule. Chỉ xử lý lexically; việc chặn
+ * thoát root vẫn do Workspace.resolvePath đảm nhiệm trước khi tool chạy.
+ */
 function callPath(call: ToolCall, workspaceRoot?: string): string | undefined {
   const args = argumentsRecord(call);
   const inputPath = args.path;
@@ -76,6 +85,7 @@ function callPath(call: ToolCall, workspaceRoot?: string): string | undefined {
   return normalizeRelative(inputPath);
 }
 
+/** Kiểm tra rule có khớp tool call không; các field trong `match` kết hợp AND. */
 function ruleMatches(
   rule: PermissionRule,
   call: ToolCall,
@@ -104,16 +114,26 @@ function ruleMatches(
   return true;
 }
 
+/**
+ * Bộ quyết định allow/ask/deny cho tool call dựa trên defaults và rules từ config.
+ * Thứ tự: rule cụ thể hơn thắng; cùng độ cụ thể thì deny > ask > allow.
+ */
 export class PermissionEngine {
   private readonly settings: PermissionSettings;
   private readonly workspaceRoot?: string;
 
+  /** Lưu settings và workspace root dùng khi so khớp path trong rule. */
   constructor(settings: PermissionSettings, options: PermissionEngineOptions = {}) {
     this.settings = settings;
     this.workspaceRoot = options.workspaceRoot;
   }
 
+  /**
+   * Trả quyết định permission cho tool call: không có rule khớp thì dùng default
+   * theo actionClass; có rule thì chọn rule specificity cao nhất (hòa chọn deny).
+   */
   evaluate(call: ToolCall, tool: ToolDef): PermissionDecision {
+    // Lọc toàn bộ rule khớp trước để so độ cụ thể và thứ tự ưu tiên.
     const matching = this.settings.rules.filter((rule) =>
       ruleMatches(rule, call, tool, this.workspaceRoot),
     );
@@ -139,6 +159,7 @@ export class PermissionEngine {
     return best.decision;
   }
 
+  /** Alias của `evaluate` dùng ở lớp executor. */
   authorize(call: ToolCall, tool: ToolDef): PermissionDecision {
     return this.evaluate(call, tool);
   }

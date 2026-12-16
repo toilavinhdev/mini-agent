@@ -22,6 +22,10 @@ export interface StartCliOptions {
   createModel?: (config: Config, env: NodeJS.ProcessEnv) => ModelClient;
 }
 
+/**
+ * Khởi động CLI: nạp config, dựng workspace/tool/permission/model/loop,
+ * nối REPL và chờ tới khi người dùng thoát.
+ */
 export async function startCli(options: StartCliOptions = {}): Promise<void> {
   const cwd = options.cwd ?? processCwd();
   const env = options.env ?? processEnv;
@@ -36,6 +40,7 @@ export async function startCli(options: StartCliOptions = {}): Promise<void> {
       (input as NodeJS.ReadStream).isTTY,
     );
 
+  // Nạp và validate cấu hình trước khi khởi tạo bất kỳ thành phần nào.
   let config: Config;
   try {
     config = loadConfig({ cwd, homeDir: options.homeDir ?? homedir(), env });
@@ -48,6 +53,7 @@ export async function startCli(options: StartCliOptions = {}): Promise<void> {
 
   const workspace = new Workspace({ root: cwd });
 
+  // Đăng ký toàn bộ tool P0 với giới hạn lấy từ config.
   const registry = new ToolRegistry();
   for (const tool of createFileTools({
     maxGrepMatches: config.limits.maxGrepMatches,
@@ -63,10 +69,12 @@ export async function startCli(options: StartCliOptions = {}): Promise<void> {
     }),
   );
 
+  // Permission engine dùng chung cho executor; path rule khớp theo workspace root.
   const permissionEngine = new PermissionEngine(config.permissions, {
     workspaceRoot: workspace.root,
   });
 
+  // Executor cần callback duyệt trong khi REPL được tạo sau loop; dùng holder để nối muộn.
   const replHolder: { current?: Repl } = {};
   const executor = new ToolExecutor({
     registry,
@@ -81,6 +89,7 @@ export async function startCli(options: StartCliOptions = {}): Promise<void> {
     },
   });
 
+  // Cho phép inject model giả trong test; mặc định dùng adapter Anthropic/DeepSeek.
   const model = options.createModel
     ? options.createModel(config, env)
     : createAnthropicClientFromConfig(config, env);
@@ -101,6 +110,7 @@ export async function startCli(options: StartCliOptions = {}): Promise<void> {
   });
   replHolder.current = repl;
 
+  // Banner ngắn gọn để người dùng biết model và workspace đang dùng.
   output.write(
     `mini-agent — model=${config.model.name} workspace=${workspace.root} (Ctrl+C twice to exit)\n`,
   );

@@ -13,6 +13,10 @@ export interface ToolExecutorOptions {
   logger?: Logger;
 }
 
+/**
+ * Cắt output tool theo giới hạn byte UTF-8 và thêm dòng ghi chú rõ ràng cho model.
+ * Cắt theo byte rồi bỏ ký tự thay thế cuối cùng để không làm hỏng chuỗi.
+ */
 export function truncateOutput(
   content: string,
   maxBytes: number,
@@ -28,10 +32,15 @@ export function truncateOutput(
   return { content: `${head}${note}`, truncated: true };
 }
 
+/** Chuẩn hóa lỗi bất kỳ về chuỗi message để đưa vào ToolResult. */
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+/**
+ * Thực thi tool theo pipeline: validate → permission/approval → execute → cắt output.
+ * Mọi lỗi/từ chối/hủy đều được bọc thành đúng một `ToolResult`.
+ */
 export class ToolExecutor {
   private readonly registry: ToolRegistry;
   private readonly workspaceRoot: string;
@@ -40,6 +49,7 @@ export class ToolExecutor {
   private readonly requestApproval?: ApprovalHandler;
   private readonly logger: Logger;
 
+  /** Lưu registry, permission engine, callback duyệt và giới hạn output. */
   constructor(options: ToolExecutorOptions) {
     this.registry = options.registry;
     this.workspaceRoot = options.workspaceRoot;
@@ -49,6 +59,10 @@ export class ToolExecutor {
     this.logger = options.logger ?? noopLogger;
   }
 
+  /**
+   * Lấy preview cho yêu cầu duyệt (diff cho write/edit, summary cho tool khác).
+   * Lỗi khi tạo preview không được làm hỏng luồng; trả chuỗi thông báo thay thế.
+   */
   private async buildPreview(
     tool: ToolDef,
     input: unknown,
@@ -67,6 +81,7 @@ export class ToolExecutor {
     }
   }
 
+  /** Chạy một tool call và luôn trả về đúng một ToolResult (ok/error/denied/cancelled). */
   async run(call: ToolCall, signal?: AbortSignal): Promise<ToolResult> {
     const tool = this.registry.get(call.name);
     if (!tool) {
@@ -77,6 +92,7 @@ export class ToolExecutor {
       };
     }
 
+    // Validate input trước khi hỏi permission hoặc chạy tool.
     const parsed = tool.inputSchema.safeParse(call.arguments);
     if (!parsed.success) {
       const details = parsed.error.issues
@@ -106,6 +122,7 @@ export class ToolExecutor {
       };
     }
 
+    // Bước permission: deny dừng ngay; ask cần callback duyệt, không có callback thì từ chối.
     let decision: string;
     try {
       decision = this.permissionEngine.authorize(call, tool);
@@ -133,6 +150,7 @@ export class ToolExecutor {
           content: `Tool ${tool.name} requires approval (no interactive approval available)`,
         };
       }
+      // Che bí mật trước khi đưa summary/preview/arguments sang UI hoặc log.
       const rawPreview = await this.buildPreview(tool, parsed.data, ctx);
       const summaryRaw = tool.describe ? tool.describe(parsed.data) : tool.name;
       const request: PermissionRequest = {
@@ -170,6 +188,7 @@ export class ToolExecutor {
       };
     }
 
+    // Thực thi tool; lỗi thường trả status error, còn nếu đã abort thì coi là cancelled.
     let output: ToolOutput;
     try {
       output = await tool.execute(parsed.data, ctx);
@@ -196,6 +215,7 @@ export class ToolExecutor {
       };
     }
 
+    // Chuẩn hóa output và cắt bớt nếu vượt giới hạn byte.
     const truncated = truncateOutput(output.content, this.maxOutputBytes);
     return {
       toolCallId: call.id,

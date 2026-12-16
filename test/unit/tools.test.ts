@@ -15,6 +15,7 @@ const allowAllSettings: PermissionSettings = {
   rules: [],
 };
 
+/** Dựng registry + executor với các tool mẫu (echo/fail/big) cho test. */
 function setup(options?: { maxOutputBytes?: number; settings?: PermissionSettings }) {
   const registry = new ToolRegistry();
   registry.register(echoTool);

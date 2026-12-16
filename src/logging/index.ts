@@ -1,3 +1,4 @@
+// Giao diện logger dùng chung; V1 sẽ thay noopLogger bằng JSONL logger.
 export interface Logger {
   debug(message: string, meta?: unknown): void;
   info(message: string, meta?: unknown): void;
@@ -5,8 +6,9 @@ export interface Logger {
   error(message: string, meta?: unknown): void;
 }
 
+/** Hàm rỗng cho logger mặc định. */
 function noop(): void {
-  // Intentionally empty; replaced by the JSONL logger in V1.
+  // Cố ý rỗng; V1 sẽ thay bằng JSONL logger.
 }
 
 export const noopLogger: Logger = {
@@ -28,6 +30,10 @@ const SECRET_PATTERNS: Array<[RegExp, string]> = [
   ],
 ];
 
+/**
+ * Che bí mật trong chuỗi: thay giá trị env nhạy cảm (KEY/TOKEN/SECRET...) và các mẫu
+ * khóa phổ biến như `sk-...`, `Bearer ...`, `x-api-key: ...`.
+ */
 export function redactSecrets(text: string, env: NodeJS.ProcessEnv = process.env): string {
   let result = text;
   for (const [name, value] of Object.entries(env)) {
@@ -44,6 +50,7 @@ export function redactSecrets(text: string, env: NodeJS.ProcessEnv = process.env
   return result;
 }
 
+/** Đệ quy che bí mật trong string/object/mảng để gắn vào log hoặc payload UI. */
 export function redactValue(value: unknown, env: NodeJS.ProcessEnv = process.env): unknown {
   if (typeof value === "string") {
     return redactSecrets(value, env);
@@ -61,6 +68,7 @@ export function redactValue(value: unknown, env: NodeJS.ProcessEnv = process.env
   return value;
 }
 
+/** Bọc một logger để tự động che bí mật trong message và metadata trước khi ghi. */
 export function withRedaction(logger: Logger, env: NodeJS.ProcessEnv = process.env): Logger {
   const cleanMeta = (meta: unknown): unknown => {
     if (typeof meta === "string") {
@@ -69,15 +77,19 @@ export function withRedaction(logger: Logger, env: NodeJS.ProcessEnv = process.e
     return redactValue(meta, env);
   };
   return {
+    /** Log mức debug sau khi che bí mật. */
     debug(message, meta) {
       logger.debug(redactSecrets(message, env), cleanMeta(meta));
     },
+    /** Log mức info sau khi che bí mật. */
     info(message, meta) {
       logger.info(redactSecrets(message, env), cleanMeta(meta));
     },
+    /** Log mức warn sau khi che bí mật. */
     warn(message, meta) {
       logger.warn(redactSecrets(message, env), cleanMeta(meta));
     },
+    /** Log mức error sau khi che bí mật. */
     error(message, meta) {
       logger.error(redactSecrets(message, env), cleanMeta(meta));
     },

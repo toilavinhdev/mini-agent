@@ -6,6 +6,7 @@ import { FakeModelClient, type ModelResponse } from "../../src/model/index.js";
 import { startCli } from "../../src/ui/cli.js";
 import { makeTempDir } from "../helpers.js";
 
+/** Tạo output stream thu thập text đã ghi để assert. */
 function collectOutput() {
   const output = new PassThrough();
   let text = "";
@@ -20,6 +21,7 @@ function collectOutput() {
   };
 }
 
+/** Poll điều kiện cho tới khi đúng hoặc timeout. */
 async function waitUntil(predicate: () => boolean, timeoutMs = 5000): Promise<void> {
   const started = Date.now();
   while (!predicate()) {
@@ -30,10 +32,12 @@ async function waitUntil(predicate: () => boolean, timeoutMs = 5000): Promise<vo
   }
 }
 
+/** Chờ output chứa `needle` đủ `count` lần (phân biệt các prompt liên tiếp). */
 function waitForCount(text: () => string, needle: string, count: number): Promise<void> {
   return waitUntil(() => text().split(needle).length - 1 >= count);
 }
 
+/** Tạo response kết thúc turn cho model giả. */
 function textResponse(text: string): ModelResponse {
   return {
     text,
@@ -43,6 +47,7 @@ function textResponse(text: string): ModelResponse {
   };
 }
 
+/** Tạo response gọi tool cho model giả. */
 function toolResponse(calls: ModelResponse["toolCalls"]): ModelResponse {
   return {
     text: "",
@@ -52,6 +57,7 @@ function toolResponse(calls: ModelResponse["toolCalls"]): ModelResponse {
   };
 }
 
+/** Khởi động CLI với input/output PassThrough, model giả và workspace tạm. */
 function setupCli(script: ConstructorParameters<typeof FakeModelClient>[0], workspaceRoot: string) {
   const input = new PassThrough();
   const collected = collectOutput();

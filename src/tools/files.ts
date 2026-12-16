@@ -2,6 +2,7 @@ import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 import { Workspace, WorkspaceError, matchesGlob } from "../workspace/index.js";
+import { simpleDiff } from "./diff.js";
 import type { ToolCtx, ToolDef } from "./types.js";
 
 export interface FileToolLimits {
@@ -26,6 +27,16 @@ function errnoCode(error: unknown): string | undefined {
     return typeof code === "string" ? code : undefined;
   }
   return undefined;
+}
+
+function countOccurrences(content: string, needle: string): number {
+  let count = 0;
+  let index = content.indexOf(needle);
+  while (index !== -1) {
+    count += 1;
+    index = content.indexOf(needle, index + needle.length);
+  }
+  return count;
 }
 
 function wrapFsError(error: unknown, inputPath: string): never {
@@ -350,6 +361,19 @@ export function createFileTools(overrides: Partial<FileToolLimits> = {}): ToolDe
       const bytes = Buffer.byteLength(input.content, "utf8");
       return `Write ${input.path} (${bytes} bytes)`;
     },
+    async preview(input, ctx) {
+      const workspace = getWorkspace(ctx);
+      const target = workspace.resolve(input.path);
+      let existing = "";
+      try {
+        existing = await readFile(target.absolute, "utf8");
+      } catch (error) {
+        if (errnoCode(error) !== "ENOENT") {
+          wrapFsError(error, input.path);
+        }
+      }
+      return simpleDiff(target.relative, existing, input.content);
+    },
     async execute(input, ctx) {
       const workspace = getWorkspace(ctx);
       const target = workspace.resolve(input.path);
@@ -386,6 +410,26 @@ export function createFileTools(overrides: Partial<FileToolLimits> = {}): ToolDe
     describe(input) {
       return `Edit ${input.path} (replace unique match)`;
     },
+    async preview(input, ctx) {
+      const workspace = getWorkspace(ctx);
+      const target = workspace.resolve(input.path);
+      let content: string;
+      try {
+        content = await readFile(target.absolute, "utf8");
+      } catch (error) {
+        wrapFsError(error, input.path);
+      }
+      const count = countOccurrences(content, input.oldText);
+      if (count !== 1) {
+        return `Edit ${target.relative}: oldText matches ${count} locations (must be unique)`;
+      }
+      const firstIndex = content.indexOf(input.oldText);
+      const updated =
+        content.slice(0, firstIndex) +
+        input.newText +
+        content.slice(firstIndex + input.oldText.length);
+      return simpleDiff(target.relative, content, updated);
+    },
     async execute(input, ctx) {
       const workspace = getWorkspace(ctx);
       const target = workspace.resolve(input.path);
@@ -396,24 +440,14 @@ export function createFileTools(overrides: Partial<FileToolLimits> = {}): ToolDe
         wrapFsError(error, input.path);
       }
 
-      const firstIndex = content.indexOf(input.oldText);
-      if (firstIndex === -1) {
+      const count = countOccurrences(content, input.oldText);
+      if (count === 0) {
         throw new Error(`oldText not found in ${target.relative}`);
       }
-      const secondIndex = content.indexOf(input.oldText, firstIndex + input.oldText.length);
-      if (secondIndex !== -1) {
-        let count = 1;
-        let searchFrom = firstIndex + 1;
-        while (searchFrom !== -1) {
-          const next = content.indexOf(input.oldText, searchFrom);
-          if (next === -1) {
-            break;
-          }
-          count += 1;
-          searchFrom = content.indexOf(input.oldText, next + input.oldText.length);
-        }
+      if (count > 1) {
         throw new Error(`oldText is not unique in ${target.relative}: found ${count} occurrences`);
       }
+      const firstIndex = content.indexOf(input.oldText);
 
       const updated =
         content.slice(0, firstIndex) +

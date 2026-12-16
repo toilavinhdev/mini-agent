@@ -1,19 +1,15 @@
 import type { Logger } from "../logging/index.js";
-import { noopLogger } from "../logging/index.js";
+import { noopLogger, redactSecrets, redactValue } from "../logging/index.js";
+import type { ApprovalHandler, PermissionEngine, PermissionRequest } from "../permission/index.js";
 import type { ToolRegistry } from "./registry.js";
 import type { ToolCall, ToolCtx, ToolDef, ToolOutput, ToolResult } from "./types.js";
-
-export type AuthorizerDecision = "allow" | "ask" | "deny";
-
-export interface ToolAuthorizer {
-  authorize(call: ToolCall, tool: ToolDef): Promise<AuthorizerDecision> | AuthorizerDecision;
-}
 
 export interface ToolExecutorOptions {
   registry: ToolRegistry;
   workspaceRoot: string;
   maxOutputBytes: number;
-  authorizer?: ToolAuthorizer;
+  permissionEngine: PermissionEngine;
+  requestApproval?: ApprovalHandler;
   logger?: Logger;
 }
 
@@ -40,15 +36,35 @@ export class ToolExecutor {
   private readonly registry: ToolRegistry;
   private readonly workspaceRoot: string;
   private readonly maxOutputBytes: number;
-  private readonly authorizer?: ToolAuthorizer;
+  private readonly permissionEngine: PermissionEngine;
+  private readonly requestApproval?: ApprovalHandler;
   private readonly logger: Logger;
 
   constructor(options: ToolExecutorOptions) {
     this.registry = options.registry;
     this.workspaceRoot = options.workspaceRoot;
     this.maxOutputBytes = options.maxOutputBytes;
-    this.authorizer = options.authorizer;
+    this.permissionEngine = options.permissionEngine;
+    this.requestApproval = options.requestApproval;
     this.logger = options.logger ?? noopLogger;
+  }
+
+  private async buildPreview(
+    tool: ToolDef,
+    input: unknown,
+    ctx: ToolCtx,
+  ): Promise<string | undefined> {
+    try {
+      if (tool.preview) {
+        return await tool.preview(input, ctx);
+      }
+      if (tool.describe) {
+        return tool.describe(input);
+      }
+      return undefined;
+    } catch (error) {
+      return `Preview unavailable: ${errorMessage(error)}`;
+    }
   }
 
   async run(call: ToolCall, signal?: AbortSignal): Promise<ToolResult> {
@@ -76,6 +92,12 @@ export class ToolExecutor {
       };
     }
 
+    const ctx: ToolCtx = {
+      workspaceRoot: this.workspaceRoot,
+      logger: this.logger,
+      ...(signal ? { signal } : {}),
+    };
+
     if (signal?.aborted) {
       return {
         toolCallId: call.id,
@@ -84,38 +106,81 @@ export class ToolExecutor {
       };
     }
 
-    if (this.authorizer) {
+    let decision: string;
+    try {
+      decision = this.permissionEngine.authorize(call, tool);
+    } catch (error) {
+      return {
+        toolCallId: call.id,
+        status: "error",
+        content: `Permission check failed: ${errorMessage(error)}`,
+      };
+    }
+
+    if (decision === "deny") {
+      return {
+        toolCallId: call.id,
+        status: "denied",
+        content: `Tool ${tool.name} denied by permission policy`,
+      };
+    }
+
+    if (decision === "ask") {
+      if (!this.requestApproval) {
+        return {
+          toolCallId: call.id,
+          status: "denied",
+          content: `Tool ${tool.name} requires approval (no interactive approval available)`,
+        };
+      }
+      const rawPreview = await this.buildPreview(tool, parsed.data, ctx);
+      const summaryRaw = tool.describe ? tool.describe(parsed.data) : tool.name;
+      const request: PermissionRequest = {
+        tool: tool.name,
+        actionClass: tool.actionClass,
+        decision: "ask",
+        arguments: redactValue(call.arguments),
+        summary: redactSecrets(summaryRaw),
+        ...(rawPreview !== undefined ? { preview: redactSecrets(rawPreview) } : {}),
+      };
+      let response: string;
       try {
-        const decision = await this.authorizer.authorize(call, tool);
-        if (decision === "deny" || decision === "ask") {
-          return {
-            toolCallId: call.id,
-            status: "denied",
-            content:
-              decision === "deny"
-                ? `Tool ${tool.name} denied by permission policy`
-                : `Tool ${tool.name} requires approval (no interactive approval available)`,
-          };
-        }
+        response = await this.requestApproval(request);
       } catch (error) {
         return {
           toolCallId: call.id,
-          status: "error",
-          content: `Permission check failed: ${errorMessage(error)}`,
+          status: "denied",
+          content: `Approval failed: ${errorMessage(error)}`,
+        };
+      }
+      if (response !== "allow") {
+        return {
+          toolCallId: call.id,
+          status: "denied",
+          content: `Tool ${tool.name} denied by user`,
         };
       }
     }
 
-    const ctx: ToolCtx = {
-      workspaceRoot: this.workspaceRoot,
-      logger: this.logger,
-      ...(signal ? { signal } : {}),
-    };
+    if (signal?.aborted) {
+      return {
+        toolCallId: call.id,
+        status: "cancelled",
+        content: `Tool ${tool.name} cancelled before execution`,
+      };
+    }
 
     let output: ToolOutput;
     try {
       output = await tool.execute(parsed.data, ctx);
     } catch (error) {
+      if (signal?.aborted) {
+        return {
+          toolCallId: call.id,
+          status: "cancelled",
+          content: `Tool ${tool.name} cancelled`,
+        };
+      }
       return {
         toolCallId: call.id,
         status: "error",

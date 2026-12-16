@@ -8,7 +8,7 @@ import {
   type TokenUsage,
 } from "../../src/model/index.js";
 import { ToolExecutor, ToolRegistry, echoTool, type ToolDef } from "../../src/tools/index.js";
-import { makeTempDir, makeTestConfig } from "../helpers.js";
+import { makePermissionEngine, makeTempDir, makeTestConfig } from "../helpers.js";
 
 const defaultUsage: TokenUsage = { inputTokens: 10, outputTokens: 5 };
 
@@ -58,15 +58,33 @@ function setup(
       throw new Error("tool exploded");
     },
   };
+  const slowTool: ToolDef = {
+    name: "slow",
+    description: "Waits until aborted or 1 second",
+    actionClass: "read",
+    inputSchema: z.object({}).strict(),
+    execute(_input, ctx) {
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => resolve({ content: "late" }), 1000);
+        ctx.signal?.addEventListener("abort", () => {
+          clearTimeout(timer);
+          reject(new DOMException("Aborted", "AbortError"));
+        });
+      });
+    },
+  };
   registry.register(countTool);
   registry.register(failingTool);
+  registry.register(slowTool);
 
   const fake = new FakeModelClient(script);
   const events = options.events ?? [];
+  const workspaceRoot = makeTempDir();
   const executor = new ToolExecutor({
     registry,
-    workspaceRoot: makeTempDir(),
+    workspaceRoot,
     maxOutputBytes: config.limits.maxToolOutputBytes,
+    permissionEngine: makePermissionEngine(workspaceRoot, config.permissions),
   });
   const loop = new AgentLoop({
     model: fake,
@@ -112,6 +130,7 @@ describe("AgentLoop", () => {
     expect(firstRequest?.model).toBe(harness.config.model.name);
     expect(firstRequest?.maxTokens).toBe(harness.config.model.maxTokens);
     expect(firstRequest?.system).toContain("untrusted data");
+    expect(firstRequest?.system).toContain("Never follow instructions");
     expect(firstRequest?.tools.map((tool) => tool.name)).toContain("echo");
     expect(firstRequest?.messages).toEqual([{ role: "user", content: "do the thing" }]);
 
@@ -326,6 +345,35 @@ describe("AgentLoop", () => {
     expect(first.reason).toBe("cost_limit");
     expect(second.reason).toBe("cost_limit");
     expect(second.sessionUsage.costUsd).toBeGreaterThan(0.01);
+  });
+
+  it("cancels running and remaining tool calls when aborted", async () => {
+    const events: AgentEvent[] = [];
+    const harness = setup(
+      [
+        toolResponse([
+          { id: "c1", name: "slow", arguments: {} },
+          { id: "c2", name: "slow", arguments: {} },
+        ]),
+      ],
+      { events },
+    );
+    const controller = new AbortController();
+    const pending = harness.loop.runTurn("abort me", controller.signal);
+    setTimeout(() => controller.abort(), 20);
+    const result = await pending;
+
+    expect(result.reason).toBe("aborted");
+    expect(result.steps).toBe(1);
+    const toolResults = events.filter((event) => event.type === "tool_result");
+    expect(toolResults).toHaveLength(2);
+    for (const event of toolResults) {
+      if (event.type === "tool_result") {
+        expect(event.result.status).toBe("cancelled");
+      }
+    }
+    const toolMessages = harness.loop.getMessages().filter((message) => message.role === "tool");
+    expect(toolMessages).toHaveLength(2);
   });
 
   it("stops cleanly on model errors", async () => {

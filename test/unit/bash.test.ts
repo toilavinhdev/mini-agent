@@ -2,7 +2,7 @@ import { realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ToolExecutor, ToolRegistry, createBashTool } from "../../src/tools/index.js";
-import { makeTempDir } from "../helpers.js";
+import { makePermissionEngine, makeTempDir } from "../helpers.js";
 
 function setup(options?: Parameters<typeof createBashTool>[0]) {
   const root = makeTempDir();
@@ -12,6 +12,8 @@ function setup(options?: Parameters<typeof createBashTool>[0]) {
     registry,
     workspaceRoot: root,
     maxOutputBytes: 64 * 1024,
+    permissionEngine: makePermissionEngine(root),
+    requestApproval: () => "allow",
   });
   return {
     root,

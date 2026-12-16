@@ -40,5 +40,6 @@ export interface ToolDef<I = unknown> {
   actionClass: ActionClass;
   inputSchema: ZodType<I>;
   describe?(input: I): string;
+  preview?(input: I, ctx: ToolCtx): Promise<string> | string;
   execute(input: I, ctx: ToolCtx): Promise<ToolOutput> | ToolOutput;
 }

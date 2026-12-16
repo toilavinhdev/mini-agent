@@ -7,7 +7,7 @@ import {
   createFileTools,
   type ToolResult,
 } from "../../src/tools/index.js";
-import { makeTempDir } from "../helpers.js";
+import { makePermissionEngine, makeTempDir } from "../helpers.js";
 
 function setup(options?: {
   maxOutputBytes?: number;
@@ -22,6 +22,8 @@ function setup(options?: {
     registry,
     workspaceRoot: root,
     maxOutputBytes: options?.maxOutputBytes ?? 64 * 1024,
+    permissionEngine: makePermissionEngine(root),
+    requestApproval: () => "allow",
   });
   const run = (id: string, name: string, args: unknown): Promise<ToolResult> =>
     executor.run({ id, name, arguments: args });
@@ -152,6 +154,25 @@ describe("file tools", () => {
     const badRegex = await run("g3", "grep", { pattern: "(" });
     expect(badRegex.status).toBe("error");
     expect(badRegex.content).toMatch(/Invalid regular expression/);
+  });
+
+  it("rejects paths outside the workspace for every file tool", async () => {
+    const { run, root } = setup();
+    writeFileSync(join(root, "..", "outside.txt"), "keep", "utf8");
+    const calls: Array<[string, unknown]> = [
+      ["read_file", { path: "../outside.txt" }],
+      ["list_dir", { path: "../" }],
+      ["find_files", { pattern: "*", path: "../" }],
+      ["grep", { pattern: "keep", path: "../outside.txt" }],
+      ["write_file", { path: "../outside.txt", content: "hacked" }],
+      ["edit_file", { path: "../outside.txt", oldText: "keep", newText: "hacked" }],
+    ];
+    for (const [name, args] of calls) {
+      const result = await run(`p-${name}`, name, args);
+      expect(result.status).toBe("error");
+      expect(result.content).toMatch(/escapes workspace root/);
+    }
+    expect(readFileSync(join(root, "..", "outside.txt"), "utf8")).toBe("keep");
   });
 
   it("reports truncation through the executor for oversized tool output", async () => {

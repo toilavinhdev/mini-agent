@@ -7,7 +7,7 @@ import {
   createBashTool,
   createFileTools,
 } from "../../src/tools/index.js";
-import { makeTempDir } from "../helpers.js";
+import { makePermissionEngine, makeTempDir } from "../helpers.js";
 
 describe("tool integration", () => {
   it("edits a file with edit_file and verifies the change with bash", async () => {
@@ -20,6 +20,8 @@ describe("tool integration", () => {
       registry,
       workspaceRoot: root,
       maxOutputBytes: 64 * 1024,
+      permissionEngine: makePermissionEngine(root),
+      requestApproval: () => "allow",
     });
 
     const write = await executor.run({

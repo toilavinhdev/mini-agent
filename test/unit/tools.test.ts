@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
+import type { PermissionSettings } from "../../src/config/index.js";
 import {
   ToolExecutor,
   ToolRegistry,
@@ -7,9 +8,14 @@ import {
   type ToolDef,
   type ToolResult,
 } from "../../src/tools/index.js";
-import { makeTempDir } from "../helpers.js";
+import { makePermissionEngine, makeTempDir } from "../helpers.js";
 
-function setup(options?: { maxOutputBytes?: number; authorizer?: boolean }) {
+const allowAllSettings: PermissionSettings = {
+  defaults: { read: "allow", write: "allow", exec: "allow", network: "allow" },
+  rules: [],
+};
+
+function setup(options?: { maxOutputBytes?: number; settings?: PermissionSettings }) {
   const registry = new ToolRegistry();
   registry.register(echoTool);
   const failing: ToolDef = {
@@ -33,23 +39,14 @@ function setup(options?: { maxOutputBytes?: number; authorizer?: boolean }) {
   };
   registry.register(failing);
   registry.register(big);
-  let authorizeCalls = 0;
+  const root = makeTempDir();
   const executor = new ToolExecutor({
     registry,
-    workspaceRoot: makeTempDir(),
+    workspaceRoot: root,
     maxOutputBytes: options?.maxOutputBytes ?? 1024,
-    ...(options?.authorizer
-      ? {
-          authorizer: {
-            authorize() {
-              authorizeCalls += 1;
-              return "deny" as const;
-            },
-          },
-        }
-      : {}),
+    permissionEngine: makePermissionEngine(root, options?.settings ?? allowAllSettings),
   });
-  return { registry, executor, authorizeCalls: () => authorizeCalls };
+  return { registry, executor };
 }
 
 describe("ToolRegistry", () => {
@@ -115,11 +112,14 @@ describe("ToolExecutor", () => {
     expect(result.meta).toEqual({ size: 5 });
   });
 
-  it("returns a denied result when the authorizer denies", async () => {
-    const { executor, authorizeCalls } = setup({ authorizer: true });
+  it("returns a denied result when the permission engine denies", async () => {
+    const deniedSettings: PermissionSettings = {
+      defaults: { read: "deny", write: "deny", exec: "deny", network: "deny" },
+      rules: [],
+    };
+    const { executor } = setup({ settings: deniedSettings });
     const result = await executor.run({ id: "c1", name: "echo", arguments: { text: "hi" } });
     expect(result.status).toBe("denied");
-    expect(authorizeCalls()).toBe(1);
   });
 
   it("returns a cancelled result when already aborted", async () => {

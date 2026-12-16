@@ -88,3 +88,4 @@ export const configSchema = z
 
 export type Config = z.infer<typeof configSchema>;
 export type PermissionRule = z.infer<typeof permissionRuleSchema>;
+export type PermissionSettings = z.infer<typeof permissionsSchema>;

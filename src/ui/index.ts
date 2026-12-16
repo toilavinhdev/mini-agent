@@ -1,2 +1,3 @@
-// Placeholder module; implemented in a later phase (see docs/plan.md).
-export {};
+export * from "./render.js";
+export * from "./repl.js";
+export * from "./cli.js";

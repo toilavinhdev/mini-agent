@@ -16,5 +16,6 @@ export type AgentEvent =
       reason: TurnEndReason;
       steps: number;
       usage: UsageTotals;
+      sessionUsage: UsageTotals;
       error?: string;
     };

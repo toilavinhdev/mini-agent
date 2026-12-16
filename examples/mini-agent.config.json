@@ -1,0 +1,20 @@
+{
+  "permissions": {
+    "defaults": {
+      "read": "allow",
+      "write": "ask",
+      "exec": "ask",
+      "network": "deny"
+    },
+    "rules": [
+      {
+        "match": { "tool": "bash", "commandPrefix": "npm test" },
+        "decision": "allow"
+      },
+      {
+        "match": { "path": "src/**" },
+        "decision": "ask"
+      }
+    ]
+  }
+}

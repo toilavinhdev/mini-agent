@@ -132,6 +132,7 @@ export class AgentLoop {
         reason,
         steps,
         usage,
+        sessionUsage,
         ...(errorMessage ? { error: errorMessage } : {}),
       });
       return {

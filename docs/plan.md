@@ -14,9 +14,12 @@ Trạng thái: **Draft — chờ duyệt**. Đã chốt toàn bộ Q1–Q13 (m�
 |---|---|---|
 | MVP (P0) | Tự tìm, sửa lỗi, chạy lệnh kiểm tra, có xin phép | F1.1–F1.7, F2.1, F2.4, F3.1–F3.9, F7.1–F7.4, F7.6–F7.7, F8.1–F8.3 |
 | V1 (P1) | Phiên dài trên dự án thật | F2.2–F2.3, F3.10–F3.11*, F4.1–F4.5, F5.1–F5.4, F6.1–F6.5, F7.5, F7.8, F8.5, F9.1–F9.3 |
+| TUI tối giản (ưu tiên trước V2) | Giao diện terminal gọn: header/status, vùng hội thoại cuộn, prompt xin phép, input dòng | F8.2, F8.3, F8.5 (mở rộng) |
 | V2 (P2) | Mở rộng không sửa lõi | F2.5, F5.5, F8.4, F8.6, F10.1–F10.5 |
 
 \* F3.10–F3.11 là P2 trong spec, chỉ đưa vào nếu V1 cần.
+
+**Thứ tự ưu tiên hiện tại**: MVP → V1 → **Giai đoạn 6 (TUI tối giản)** → V2.
 
 **Ngoài phạm vi MVP**: stream, retry, tóm tắt context, lưu/tách nhánh phiên, plan mode,
 todo list, checkpoint/rollback, logging đầy đủ, sandbox. Interface phải chừa chỗ cho các
@@ -224,6 +227,46 @@ user_input → turn_start → model_start → [text_delta] → [tool_call → pe
 UI hiển thị: trạng thái model, tên tool + tham số rút gọn, kết quả (ok/error/denied/cancelled),
 token/cost cộng dồn. Ctrl+C: gửi abort cho turn hiện tại; ở idle lần 2 thì thoát.
 
+### 3.8 TUI tối giản (Giai đoạn 6 — trước V2)
+
+**Mục tiêu**: thay REPL dòng-lệnh bằng giao diện terminal gọn, dùng ANSI thuần + Node
+built-ins, **không thêm runtime dependency**; giữ REPL làm fallback cho pipe/CI/test.
+
+**Kích hoạt**: `mini-agent --tui` (opt-in; mặc định vẫn REPL). Nếu stdin/stdout không phải
+TTY thì cảnh báo và fallback REPL. Parse thêm `--plan` cho đồng bộ với option `planMode`.
+
+**Layout tối thiểu** (full-screen alternate buffer, cleanup khi thoát/lỗi/SIGINT):
+
+```
+┌ header: model | workspace | git branch/dirty | plan ON/OFF | cost | ctx tokens ┐
+│ conversation viewport (scrollable, follow-tail, streaming text)               │
+│ ...                                                                           │
+├───────────────────────────────────────────────────────────────────────────────┤
+│ approval panel (chỉ khi ask): summary + diff preview (giới hạn dòng)         │
+│ status/spinner: model step N / tool running / idle                            │
+└─ > input line (soạn lệnh, history, /commands) ───────────────────────────────┘
+```
+
+- **Screen buffer thuần**: `src/ui/tui/screen.ts` sinh mảng dòng ANSI từ state (width/height),
+  wrap text, truncate an toàn, không phụ thuộc terminal thật → test snapshot dễ.
+- **Input**: `readline.emitKeypressEvents` + raw mode: gõ ký tự/UTF-8, Backspace, Enter,
+  Up/Down history, Left/Right cursor, Ctrl+C (abort turn / idle lần 2 thoát), Ctrl+D,
+  PgUp/PgDn/Home/End cuộn viewport, Ctrl+L redraw; resize (`SIGWINCH`) vẽ lại.
+- **Event rendering**: tái dùng `AgentEvent` hiện có; streaming `text_delta` cập nhật buffer,
+  `model_start/model_retry/context_compacted/tool_call/tool_result/turn_end` cập nhật
+  header/status và viewport; giữ nguyên các formatter/redaction đang có.
+- **Permission panel**: `PermissionRequest` hiển thị summary + preview (diff) ngay trên input;
+  `y`/`Y` là allow, `n`/`N`/`Esc`/các phím khác là deny; Ctrl+C khi đang hỏi ⇒ deny +
+  abort turn; panel không bị output chen vào.
+- **Commands/state**: dùng lại command registry của CLI (`/help`, `/cost`, `/model`,
+  `/summarize`, `/clear`, `/add`, `/todos`, `/plan`, `/rollback`, `/save`, `/sessions`,
+  `/open`, `/branch`, `/exit`); session/logger/checkpoint/permission giữ nguyên.
+- **Ranh giới**: chỉ thêm `src/ui/tui/**` + wiring trong `src/ui/cli.ts`/`src/index.ts`;
+  không sửa lõi `agent/`, `model/`, `tools/`, `permission/`, `workspace/`; REPL hiện tại
+  không bị xóa và vẫn là fallback/test path.
+- **Không làm ở TUI tối giản**: split pane, mouse, syntax highlight, markdown đầy đủ,
+  editor multi-line, inline image, theme config, non-interactive mode (V2).
+
 ---
 
 ## 4. Quyết định công nghệ
@@ -242,6 +285,7 @@ token/cost cộng dồn. Ctrl+C: gửi abort cho turn hiện tại; ở idle l�
 | D10 | Secret | Chỉ biến môi trường, không ghi file/log | An toàn | Để trong config (rủi ro lộ) |
 | D11 | Lưu phiên/log | JSONL + redaction | Append/đọc lại dễ, hợp CI | SQLite (chưa cần) |
 | D12 | Cách ly (V1) | **Accepted** — mặc định chỉ path confinement + permission + timeout; sandbox (container/process) là cấu hình tùy chọn | Triển khai dần | Sandbox bắt buộc (phụ thuộc môi trường) |
+| D13 | TUI tối giản | **Proposed** — ANSI thuần + Node built-ins (`readline.emitKeypressEvents`), alternate screen, không thêm runtime dep; opt-in `--tui`, fallback REPL khi không phải TTY; module `src/ui/tui/**` | Giữ dependency tối thiểu, không sửa lõi, test được bằng screen buffer thuần | `ink`/`blessed`/TUI framework (thêm dep, nặng), giữ REPL mãi (thiếu trải nghiệm UI) |
 
 Phụ thuộc: runtime `zod`; dev `typescript`, `tsx`, `vitest`, `eslint`, `prettier`, `@types/node`.
 
@@ -322,6 +366,20 @@ Ký hiệu: `[ ]` chưa làm, `[x]` xong. Mỗi task có tiêu chí nghiệm thu
 | T5.9 | Log JSONL đầy đủ + redaction (F9.1) | Kiểm tra schema log, không lộ secret |
 | T5.10 | Bộ eval + runner + chỉ số theo thiết kế mục 8 | Chạy eval ra báo cáo so sánh được; runner tự test bằng FakeModelClient |
 
+### Giai đoạn 6 — TUI tối giản (ưu tiên trước V2)
+
+| ID | Task | AC |
+|---|---|---|
+| T6.1 | Screen buffer/layout thuần ANSI (`src/ui/tui/screen.ts`): header, viewport, status, input; wrap/truncate/resize | Test snapshot với width/height cố định (vd 80x24); resize đổi layout; không gọi terminal thật |
+| T6.2 | Input raw mode + key handling: gõ/Backspace/Enter/history/cursor/Ctrl+C/Ctrl+D/Ctrl+L/PgUp/PgDn/Home/End; command routing | Unit test key reducer; gõ tiếng Việt/UTF-8; Ctrl+C abort turn, idle lần 2 thoát |
+| T6.3 | Render `AgentEvent` vào TUI: streaming text, spinner/status, tool call/result, cost/context header, scroll/follow-tail | Test với FakeModelClient streaming + event giả; output không rối khi resize/scroll |
+| T6.4 | Permission panel: summary + preview diff, `y/Y` allow, `n/Esc` deny, Ctrl+C deny+abort; panel không bị output chen | Test approve/deny/Ctrl+C; file chỉ đổi khi allow; preview redacted |
+| T6.5 | Wiring CLI `--tui` (+ `--plan`), fallback REPL khi non-TTY; reuse session/logger/checkpoint/commands; cleanup terminal khi exit/error | Test fallback + wiring với stream giả; manual TTY: chạy demo sửa file, duyệt, rollback, thoát sạch terminal; README cập nhật |
+
+**AC toàn giai đoạn**: `node dist/index.js --tui` chạy được trong TTY thật với header/status,
+streaming, tool call/result, permission panel diff, scroll, Ctrl+C, resize; fallback REPL và
+111+ test hiện tại vẫn xanh; không thêm runtime dependency; comment tiếng Việt theo quy ước.
+
 ---
 
 ## 6. Cấu hình & giới hạn mặc định (đã chốt — Q5)
@@ -395,7 +453,7 @@ Quy tắc kiểm tra:
 |---|---|---|
 | Unit | vitest | Tool, permission, path safety, truncation, parser adapter, context |
 | Integration | vitest + FakeModelClient + workspace tạm | Agent loop, bất biến C1–C4, lặp/limit/abort, permission flow |
-| CLI | vitest + stream giả | REPL, hiển thị, prompt, Ctrl+C |
+| CLI / TUI | vitest + stream giả, screen buffer thuần, fake TTY | REPL, hiển thị, prompt, Ctrl+C; layout/key handling/approval panel TUI |
 | Contract | mock HTTP server | Adapter Anthropic (DeepSeek): request/response/usage/lỗi |
 | Smoke / eval | script riêng, cần API key | Gọi provider thật, kịch bản demo, bộ bài toán V1 |
 

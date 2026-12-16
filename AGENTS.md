@@ -100,8 +100,11 @@ If pricing or usage is missing, skip the cost check and rely on step limits.
   Vietnamese.
 - Follow the `vinhhd-git-commit` skill format for commits: English Conventional Commits
   with scope, imperative subject <= 72 chars, body with `## Context` / `## Changes` /
-  `## Notes` bullets. No ticket ID is available in this repo: omit the `[TASK_ID]`
-  bracket entirely (do not write `[NO-TICKET]`). Do not add attribution trailers.
+  `## Notes` bullets. Include the plan task code(s) from `docs/plan.md` in square
+  brackets after the scope, e.g. `feat(tools): [T2.1-T2.6] add workspace and P0 tools`
+  (single task `[T2.1]`, range `[T2.1-T2.6]`; no JIRA-style ticket and no
+  `[NO-TICKET]`). Only the initial docs commit has no task code. Do not add
+  attribution trailers.
 - Never commit `.env`, keys, tokens, or credentials. Respect the global pre-commit hook.
 - Do not commit or push unless the user asks explicitly. Do not force-push or amend
   commits unless explicitly requested.

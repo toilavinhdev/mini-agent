@@ -4,19 +4,19 @@ Nguồn duy nhất theo dõi tiến độ. Định nghĩa task và tiêu chí ng
 `docs/plan.md` mục 5; file này chỉ ghi trạng thái, quyết định phát sinh và handoff.
 
 - Cập nhật lần cuối: 2026-12-16
-- Người cập nhật: session Phase 1
+- Người cập nhật: session Phase 2
 
 ## 1. Tổng quan
 
 | Hạng mục | Giá trị |
 |---|---|
-| Mốc hiện tại | MVP (P0) — Giai đoạn 0–1 hoàn thành, bắt đầu Giai đoạn 2 |
-| Giai đoạn | Giai đoạn 2 — Bộ tool P0 (chưa bắt đầu) |
-| Task hoàn thành | T0.1–T0.5, T1.1–T1.8 |
+| Mốc hiện tại | MVP (P0) — Giai đoạn 0–2 hoàn thành, bắt đầu Giai đoạn 3 |
+| Giai đoạn | Giai đoạn 3 — Permission & an toàn (chưa bắt đầu) |
+| Task hoàn thành | T0.1–T0.5, T1.1–T1.8, T2.1–T2.6 |
 | Task đang làm | Không có |
-| Task tiếp theo | T2.1 — `workspace/`: root, resolve path an toàn, ignore |
+| Task tiếp theo | T3.1 — permission engine + rule matching |
 | Blocker | Không có; smoke thật của adapter Anthropic chờ `DEEPSEEK_API_KEY` |
-| Git | Nhánh `master` (working tree sạch), đã push lên `origin/master`; commit Phase 1 xem `git log` |
+| Git | Nhánh `master` (working tree sạch), đã push lên `origin/master`; commit Phase 2 xem `git log` |
 
 ## 2. Bảng trạng thái công việc
 
@@ -38,13 +38,13 @@ Quy ước: `Todo` → `In Progress` → `Done` (hoặc `Blocked`). Chỉ đánh
 | 1 | T1.6 | Event stream | Done | `turn_start/model_start/model_end/tool_call/tool_result/turn_end` |
 | 1 | T1.7 | Nối config vào loop + `usage/cost` | Done | `UsageTracker`, dừng khi vượt cost/turn hoặc cost/session |
 | 1 | T1.8 | Adapter Anthropic Messages API (DeepSeek `/anthropic`) | Done | Mock HTTP test pass; smoke thật chờ key |
-| 2 | T2.1 | `workspace/`: root, path an toàn, ignore | Todo | **Next** |
-| 2 | T2.2 | `read_file`, `list_dir`, `find_files`, `grep` | Todo | |
-| 2 | T2.3 | `write_file`, `edit_file` (khớp duy nhất) | Todo | |
-| 2 | T2.4 | `bash`: timeout, kill process group, capture output | Todo | |
-| 2 | T2.5 | Truncate output + ghi chú cho model | Todo | |
-| 2 | T2.6 | Test tích hợp sửa file + chạy `bash` kiểm tra | Todo | |
-| 3 | T3.1 | Permission engine + rule matching | Todo | |
+| 2 | T2.1 | `workspace/`: root, path an toàn, ignore | Done | Chặn `..`, absolute ngoài root, symlink thoát root; `.gitignore` cơ bản |
+| 2 | T2.2 | `read_file`, `list_dir`, `find_files`, `grep` | Done | Giới hạn kết quả + ignore + glob cơ bản |
+| 2 | T2.3 | `write_file`, `edit_file` (khớp duy nhất) | Done | Lỗi khi 0 hoặc >1 khớp |
+| 2 | T2.4 | `bash`: timeout, kill process group, capture output | Done | Timeout cap, kill process group, capture stdout/stderr, abort |
+| 2 | T2.5 | Truncate output + ghi chú cho model | Done | `truncateOutput` + test read_file bị cắt |
+| 2 | T2.6 | Test tích hợp sửa file + chạy `bash` kiểm tra | Done | `test/integration/tools-integration.test.ts` |
+| 3 | T3.1 | Permission engine + rule matching | Todo | **Next** |
 | 3 | T3.2 | Nối executor với permission; `ask` không callback ⇒ deny | Todo | |
 | 3 | T3.3 | Preview diff/nội dung trong `permission_request` | Todo | |
 | 3 | T3.4 | Path confinement cho toàn bộ thao tác file | Todo | |
@@ -75,25 +75,25 @@ Chỉ ghi ở đây các quyết định nhỏ phát sinh trong quá trình làm
 
 | Ngày | Quyết định | Lý do |
 |---|---|---|
-| 2026-12-16 | Không ghi `[TASK_ID]`/`[NO-TICKET]` trong commit; repo không có ticket | Yêu cầu người dùng |
+| 2026-12-16 | Commit gắn mã task theo plan trong ngoặc vuông (vd `[T2.1]`, range `[T2.1-T2.6]`); không dùng `[NO-TICKET]`; chỉ commit tài liệu đầu tiên không có mã | Yêu cầu người dùng (cập nhật sau Phase 1) |
 | 2026-12-16 | Theo dõi tiến độ trong `docs/status.md`, không nhân bản định nghĩa task | Tránh lệch với `docs/plan.md` |
 | 2026-12-16 | Package ESM (`type: module`), TS strict + NodeNext, zod schema `.strict()`, env override `MINI_AGENT_*` | Nhất quán với Node >= 22, bắt lỗi cấu hình sớm |
 | 2026-12-16 | Adapter Anthropic gửi cả `x-api-key` và `Authorization: Bearer`; `ToolSpec`/`ToolCall`/`ToolResult` đặt ở `tools/types.ts` để tools không import model | Tương thích DeepSeek Anthropic endpoint; giữ đúng import boundary |
 
 ## 4. Trạng thái working tree
 
-Sạch sau commit Phase 1. Thêm mới trong Phase 1: `src/model/{types,fake,anthropic,index}.ts`,
-`src/tools/{types,registry,executor,echo,index}.ts`, `src/agent/{events,context,usage,loop,index}.ts`,
-`src/logging/index.ts`, test `test/unit/{tools,usage,model-anthropic,agent-loop}.test.ts`,
-`test/helpers.ts`; cập nhật `docs/status.md`.
+Sạch sau commit Phase 2. Thêm mới trong Phase 2: `src/workspace/{glob,index}.ts`,
+`src/tools/{files,bash}.ts`, test `test/unit/{workspace,files-tools,bash}.test.ts`,
+`test/integration/tools-integration.test.ts`; cập nhật `src/tools/index.ts`, `AGENTS.md`,
+`docs/status.md`.
 
 ## 5. Handoff cho session sau
 
 1. Đọc `AGENTS.md`, `docs/spec.md`, `docs/plan.md` (ít nhất mục 1–5, 9), rồi đọc file này.
 2. Kiểm tra mục 1 và 2 để biết task hiện tại; nếu có `In Progress`, tiếp tục task đó.
-3. Task kế tiếp: **T2.1** — `workspace/`: root, path an toàn, ignore (Giai đoạn 2).
-4. Lệnh kiểm tra Phase 1: `npm run build`, `npm test` (41 test), `npm run lint`,
-   `npm run format:check`. Chưa cần API key; adapter test bằng mock HTTP server.
+3. Task kế tiếp: **T3.1** — permission engine + rule matching (Giai đoạn 3).
+4. Lệnh kiểm tra Phase 2: `npm run build`, `npm test` (58 test), `npm run lint`,
+   `npm run format:check`. Chưa cần API key.
 5. Sau khi làm xong task: cập nhật bảng trạng thái, ghi session log, cập nhật mục 4–5.
 
 ## 6. Session log
@@ -103,3 +103,4 @@ Sạch sau commit Phase 1. Thêm mới trong Phase 1: `src/model/{types,fake,ant
 | 2026-12-16 | Đọc spec, sinh tài liệu kế hoạch/kiến trúc/công nghệ/ADR/câu hỏi mở; gộp thành `docs/plan.md`; chốt Q1–Q13; tạo `config/default.json`, `README.md`, `AGENTS.md`, `docs/status.md`; init git local; commit đầu; push lên GitHub | Planning xong; đã push `master` lên `origin` | Tất cả file docs/config hiện có |
 | 2026-12-16 | Phase 0: khởi tạo package/tooling (TS strict, ESLint/Prettier, vitest), config schema + loader nhiều tầng, cấu trúc module placeholder, CI workflow | T0.2–T0.5 Done; 14 test pass; build/lint/format:check pass | `package.json`, `package-lock.json`, `tsconfig.json`, `eslint.config.js`, `.prettierrc.json`, `.prettierignore`, `.github/workflows/ci.yml`, `src/**`, `test/unit/**`, `docs/plan.md`, `docs/status.md`, `config/default.json`, `README.md` |
 | 2026-12-16 | Phase 1: model types + FakeModelClient + Anthropic adapter, tool registry/executor/echo, agent loop (limits, loop detection, abort, cost, events), usage/cost tracker | T1.1–T1.8 Done; 41 test pass; build/lint/format:check pass | `src/model/**`, `src/tools/**`, `src/agent/**`, `src/logging/index.ts`, `test/unit/*.test.ts`, `test/helpers.ts`, `docs/status.md` |
+| 2026-12-16 | Phase 2: workspace path safety/ignore/glob, file tools (read/list/find/grep/write/edit), bash tool (timeout/process group/abort), integration test edit+bash | T2.1–T2.6 Done; 58 test pass; build/lint/format:check pass | `src/workspace/**`, `src/tools/{files,bash,index}.ts`, `test/unit/{workspace,files-tools,bash}.test.ts`, `test/integration/tools-integration.test.ts`, `AGENTS.md`, `docs/status.md` |

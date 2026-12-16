@@ -1,0 +1,343 @@
+import { describe, expect, it } from "vitest";
+import { z } from "zod";
+import { AgentLoop, calculateCost, type AgentEvent } from "../../src/agent/index.js";
+import {
+  FakeModelClient,
+  ModelError,
+  type ModelResponse,
+  type TokenUsage,
+} from "../../src/model/index.js";
+import { ToolExecutor, ToolRegistry, echoTool, type ToolDef } from "../../src/tools/index.js";
+import { makeTempDir, makeTestConfig } from "../helpers.js";
+
+const defaultUsage: TokenUsage = { inputTokens: 10, outputTokens: 5 };
+
+function textResponse(text: string, usage: TokenUsage = defaultUsage): ModelResponse {
+  return { text, toolCalls: [], stopReason: "end", usage };
+}
+
+function toolResponse(
+  calls: ModelResponse["toolCalls"],
+  options: { text?: string; usage?: TokenUsage } = {},
+): ModelResponse {
+  return {
+    text: options.text ?? "",
+    toolCalls: calls,
+    stopReason: "tool_use",
+    usage: options.usage ?? defaultUsage,
+  };
+}
+
+function setup(
+  script: ConstructorParameters<typeof FakeModelClient>[0],
+  options: {
+    mutateConfig?: (config: ReturnType<typeof makeTestConfig>) => void;
+    events?: AgentEvent[];
+  } = {},
+) {
+  const config = makeTestConfig(options.mutateConfig);
+  const registry = new ToolRegistry();
+  registry.register(echoTool);
+  let executions = 0;
+  const countTool: ToolDef = {
+    name: "count",
+    description: "Count executions",
+    actionClass: "read",
+    inputSchema: z.object({ key: z.string() }).strict(),
+    execute(input) {
+      executions += 1;
+      return { content: `count:${(input as { key: string }).key}:${executions}` };
+    },
+  };
+  const failingTool: ToolDef = {
+    name: "fail",
+    description: "Always fails",
+    actionClass: "read",
+    inputSchema: z.object({}).strict(),
+    execute() {
+      throw new Error("tool exploded");
+    },
+  };
+  registry.register(countTool);
+  registry.register(failingTool);
+
+  const fake = new FakeModelClient(script);
+  const events = options.events ?? [];
+  const executor = new ToolExecutor({
+    registry,
+    workspaceRoot: makeTempDir(),
+    maxOutputBytes: config.limits.maxToolOutputBytes,
+  });
+  const loop = new AgentLoop({
+    model: fake,
+    registry,
+    executor,
+    config,
+    onEvent: (event) => events.push(event),
+  });
+  return { config, fake, events, loop, executor, executions: () => executions };
+}
+
+describe("AgentLoop", () => {
+  it("runs tool calls, returns final text and emits ordered events", async () => {
+    const events: AgentEvent[] = [];
+    const harness = setup(
+      [
+        toolResponse([{ id: "c1", name: "echo", arguments: { text: "hi" } }], {
+          text: "calling echo",
+        }),
+        textResponse("done", { inputTokens: 20, outputTokens: 10 }),
+      ],
+      { events },
+    );
+
+    const result = await harness.loop.runTurn("do the thing");
+
+    expect(result.reason).toBe("end");
+    expect(result.steps).toBe(2);
+    expect(result.finalText).toBe("done");
+    expect(events.map((event) => event.type)).toEqual([
+      "turn_start",
+      "model_start",
+      "model_end",
+      "tool_call",
+      "tool_result",
+      "model_start",
+      "model_end",
+      "turn_end",
+    ]);
+
+    expect(harness.fake.requests).toHaveLength(2);
+    const firstRequest = harness.fake.requests[0];
+    expect(firstRequest?.model).toBe(harness.config.model.name);
+    expect(firstRequest?.maxTokens).toBe(harness.config.model.maxTokens);
+    expect(firstRequest?.system).toContain("untrusted data");
+    expect(firstRequest?.tools.map((tool) => tool.name)).toContain("echo");
+    expect(firstRequest?.messages).toEqual([{ role: "user", content: "do the thing" }]);
+
+    const secondRequest = harness.fake.requests[1];
+    expect(secondRequest?.messages.map((message) => message.role)).toEqual([
+      "user",
+      "assistant",
+      "tool",
+    ]);
+    expect(secondRequest?.messages[1]).toMatchObject({
+      role: "assistant",
+      toolCalls: [{ id: "c1", name: "echo", arguments: { text: "hi" } }],
+    });
+    expect(secondRequest?.messages[2]).toMatchObject({
+      role: "tool",
+      toolCallId: "c1",
+      content: "hi",
+    });
+
+    const expectedCost =
+      calculateCost({ inputTokens: 10, outputTokens: 5 }, harness.config.model.pricing) +
+      calculateCost({ inputTokens: 20, outputTokens: 10 }, harness.config.model.pricing);
+    expect(result.usage.inputTokens).toBe(30);
+    expect(result.usage.outputTokens).toBe(15);
+    expect(result.usage.costUsd).toBeCloseTo(expectedCost, 12);
+    expect(result.sessionUsage).toEqual(result.usage);
+  });
+
+  it("keeps conversation history across turns", async () => {
+    const harness = setup([textResponse("first answer"), textResponse("second answer")]);
+
+    await harness.loop.runTurn("first question");
+    const result = await harness.loop.runTurn("second question");
+
+    expect(result.reason).toBe("end");
+    expect(harness.fake.requests).toHaveLength(2);
+    const secondMessages = harness.fake.requests[1]?.messages ?? [];
+    expect(secondMessages.map((message) => message.role)).toEqual(["user", "assistant", "user"]);
+    expect(secondMessages[0]).toEqual({ role: "user", content: "first question" });
+    expect(secondMessages[1]).toEqual({ role: "assistant", content: "first answer" });
+    expect(secondMessages[2]).toEqual({ role: "user", content: "second question" });
+  });
+
+  it("returns error tool results and keeps running after tool failures", async () => {
+    const events: AgentEvent[] = [];
+    const harness = setup(
+      [
+        toolResponse([
+          { id: "c1", name: "missing", arguments: {} },
+          { id: "c2", name: "fail", arguments: {} },
+          { id: "c3", name: "echo", arguments: { text: 123 } },
+        ]),
+        textResponse("recovered"),
+      ],
+      { events },
+    );
+
+    const result = await harness.loop.runTurn("try tools");
+
+    expect(result.reason).toBe("end");
+    expect(result.finalText).toBe("recovered");
+    expect(harness.fake.requests).toHaveLength(2);
+    const toolResults = events.filter((event) => event.type === "tool_result");
+    expect(toolResults).toHaveLength(3);
+    for (const event of toolResults) {
+      if (event.type === "tool_result") {
+        expect(event.result.status).toBe("error");
+      }
+    }
+    const toolMessages = harness.loop.getMessages().filter((message) => message.role === "tool");
+    expect(toolMessages).toHaveLength(3);
+    for (const message of toolMessages) {
+      expect(message).toMatchObject({ isError: true });
+    }
+  });
+
+  it("stops at maxStepsPerTurn", async () => {
+    const harness = setup(
+      [
+        toolResponse([{ id: "c1", name: "count", arguments: { key: "1" } }]),
+        toolResponse([{ id: "c2", name: "count", arguments: { key: "2" } }]),
+        textResponse("never reached"),
+      ],
+      {
+        mutateConfig(config) {
+          config.limits.maxStepsPerTurn = 2;
+        },
+      },
+    );
+
+    const result = await harness.loop.runTurn("loop");
+
+    expect(result.reason).toBe("max_steps");
+    expect(result.steps).toBe(2);
+    expect(harness.fake.requests).toHaveLength(2);
+    expect(harness.executions()).toBe(2);
+  });
+
+  it("detects repeated identical actions", async () => {
+    const events: AgentEvent[] = [];
+    const call = { id: "c1", name: "count", arguments: { key: "same" } };
+    const harness = setup(
+      [
+        toolResponse([{ ...call, id: "c1" }]),
+        toolResponse([{ ...call, id: "c2" }]),
+        toolResponse([{ ...call, id: "c3" }]),
+      ],
+      {
+        events,
+        mutateConfig(config) {
+          config.limits.repeatDetectionThreshold = 3;
+        },
+      },
+    );
+
+    const result = await harness.loop.runTurn("repeat");
+
+    expect(result.reason).toBe("loop_detected");
+    expect(result.steps).toBe(3);
+    expect(harness.executions()).toBe(2);
+    expect(harness.fake.requests).toHaveLength(3);
+    const toolResults = events.filter((event) => event.type === "tool_result");
+    expect(toolResults).toHaveLength(3);
+    const last = toolResults[2];
+    expect(last?.type === "tool_result" ? last.result.status : undefined).toBe("cancelled");
+  });
+
+  it("stops before calling the model when already aborted", async () => {
+    const events: AgentEvent[] = [];
+    const harness = setup([textResponse("never")], { events });
+    const controller = new AbortController();
+    controller.abort();
+
+    const result = await harness.loop.runTurn("hello", controller.signal);
+
+    expect(result.reason).toBe("aborted");
+    expect(result.steps).toBe(0);
+    expect(harness.fake.requests).toHaveLength(0);
+    expect(events.map((event) => event.type)).toEqual(["turn_start", "turn_end"]);
+  });
+
+  it("stops when aborted during a model call", async () => {
+    const events: AgentEvent[] = [];
+    const harness = setup(
+      [
+        (_req, signal) =>
+          new Promise<ModelResponse>((_resolve, reject) => {
+            signal?.addEventListener("abort", () => {
+              reject(new DOMException("Aborted", "AbortError"));
+            });
+          }),
+      ],
+      { events },
+    );
+    const controller = new AbortController();
+
+    const pending = harness.loop.runTurn("hello", controller.signal);
+    controller.abort();
+    const result = await pending;
+
+    expect(result.reason).toBe("aborted");
+    expect(result.steps).toBe(1);
+    const lastEvent = events.at(-1);
+    expect(lastEvent?.type).toBe("turn_end");
+    expect(lastEvent?.type === "turn_end" ? lastEvent.reason : undefined).toBe("aborted");
+  });
+
+  it("stops on per-turn cost limit without executing tool calls", async () => {
+    const events: AgentEvent[] = [];
+    const harness = setup(
+      [
+        toolResponse([{ id: "c1", name: "count", arguments: { key: "1" } }], {
+          usage: { inputTokens: 100_000, outputTokens: 0 },
+        }),
+      ],
+      {
+        events,
+        mutateConfig(config) {
+          config.limits.maxCostPerTurnUsd = 0.01;
+        },
+      },
+    );
+
+    const result = await harness.loop.runTurn("costly");
+
+    expect(result.reason).toBe("cost_limit");
+    expect(harness.executions()).toBe(0);
+    const toolResults = events.filter((event) => event.type === "tool_result");
+    expect(toolResults).toHaveLength(1);
+    expect(toolResults[0]?.type === "tool_result" ? toolResults[0].result.status : undefined).toBe(
+      "cancelled",
+    );
+  });
+
+  it("enforces the session cost limit across turns", async () => {
+    const harness = setup(
+      [
+        textResponse("first", { inputTokens: 100_000, outputTokens: 0 }),
+        textResponse("second", { inputTokens: 0, outputTokens: 0 }),
+      ],
+      {
+        mutateConfig(config) {
+          config.limits.maxCostPerTurnUsd = 10;
+          config.limits.maxCostPerSessionUsd = 0.01;
+        },
+      },
+    );
+
+    const first = await harness.loop.runTurn("one");
+    const second = await harness.loop.runTurn("two");
+
+    expect(first.reason).toBe("cost_limit");
+    expect(second.reason).toBe("cost_limit");
+    expect(second.sessionUsage.costUsd).toBeGreaterThan(0.01);
+  });
+
+  it("stops cleanly on model errors", async () => {
+    const events: AgentEvent[] = [];
+    const harness = setup([new ModelError("rate_limit", "429 too many requests")], { events });
+
+    const result = await harness.loop.runTurn("hello");
+
+    expect(result.reason).toBe("model_error");
+    expect(result.error).toContain("429");
+    expect(result.steps).toBe(1);
+    const lastEvent = events.at(-1);
+    expect(lastEvent?.type === "turn_end" ? lastEvent.error : undefined).toContain("429");
+  });
+});

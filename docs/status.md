@@ -4,19 +4,19 @@ Nguồn duy nhất theo dõi tiến độ. Định nghĩa task và tiêu chí ng
 `docs/plan.md` mục 5; file này chỉ ghi trạng thái, quyết định phát sinh và handoff.
 
 - Cập nhật lần cuối: 2026-12-16
-- Người cập nhật: session Phase 5 (V1 hoàn thành)
+- Người cập nhật: session Phase 6 (TUI tối giản hoàn thành)
 
 ## 1. Tổng quan
 
 | Hạng mục | Giá trị |
 |---|---|
-| Mốc hiện tại | **MVP + V1 hoàn thành** — tiếp theo **TUI tối giản (Giai đoạn 6)** trước V2 |
-| Giai đoạn | Giai đoạn 6 — TUI tối giản (chưa bắt đầu code) |
-| Task hoàn thành | T0.1–T0.5, T1.1–T1.8, T2.1–T2.6, T3.1–T3.6, T4.1–T4.6, T5.1–T5.10 |
+| Mốc hiện tại | **MVP + V1 + TUI tối giản hoàn thành** — tiếp theo V2 |
+| Giai đoạn | V2 — mở rộng (chưa chia task chi tiết) |
+| Task hoàn thành | T0.1–T0.5, T1.1–T1.8, T2.1–T2.6, T3.1–T3.6, T4.1–T4.6, T5.1–T5.10, T6.1–T6.5 |
 | Task đang làm | Không có |
-| Task tiếp theo | T6.1 — screen buffer/layout thuần ANSI (`src/ui/tui/screen.ts`) |
-| Blocker | Không có; smoke test provider thật và eval live đã pass 7/7 (key chỉ truyền qua env, không lưu repo); T4.3 mới test tự động, chưa test thủ công trên terminal thật |
-| Git | Nhánh `master` (working tree sạch), đã push lên `origin/master`; commit Phase 5 (V1) xem `git log` |
+| Task tiếp theo | Lên kế hoạch V2: F2.5 đổi provider, F3.10 tool nền, F3.11 web, F5.5 memory, F8.4 chen chỉ dẫn, F8.6 non-interactive, F10.1–F10.5 |
+| Blocker | Không có; smoke test provider thật/eval live pass 7/7; TUI đã smoke thủ công trên tmux TTY (mở/--tui/exit); T4.3 REPL Ctrl+C vẫn mới test tự động |
+| Git | Nhánh `master` (working tree sạch), đã push lên `origin/master`; commit Phase 6 (TUI) xem `git log` |
 
 ## 2. Bảng trạng thái công việc
 
@@ -66,12 +66,12 @@ Quy ước: `Todo` → `In Progress` → `Done` (hoặc `Blocked`). Chỉ đánh
 | 5 | T5.8 | Lệnh CLI: xóa, tóm tắt, chọn model, xem chi phí | Done | `/clear`, `/summarize`, `/model`, `/cost` (+ session/add/todo/plan/rollback) |
 | 5 | T5.9 | Log JSONL đầy đủ + redaction | Done | `JsonlLogger`, log startup/model events/permission; redaction; test CLI log |
 | 5 | T5.10 | Bộ eval + runner + chỉ số (mục 8) | Done | `eval/run.ts`, tasks E1–E7, `--fake` 7/7 pass, metrics JSONL + summary |
-| 6 | T6.1 | TUI screen buffer/layout thuần ANSI | Todo | **Next** — xem `docs/plan.md` mục 3.8 + Giai đoạn 6 |
-| 6 | T6.2 | TUI input raw mode + key handling | Todo | |
-| 6 | T6.3 | Render AgentEvent vào TUI (stream/spinner/tool/cost/scroll) | Todo | |
-| 6 | T6.4 | Permission panel + preview diff + y/n/Ctrl+C | Todo | |
-| 6 | T6.5 | Wiring `--tui`/`--plan`, fallback non-TTY, cleanup, README | Todo | |
-| — | V2 | MCP, skill, hook, subagent, web tool, memory, non-interactive (sau TUI tối giản) | Todo | Chưa chia task chi tiết |
+| 6 | T6.1 | TUI screen buffer/layout thuần ANSI | Done | `src/ui/tui/screen.ts`; snapshot 80x24/60x12, scroll, approval panel |
+| 6 | T6.2 | TUI input raw mode + key handling | Done | `src/ui/tui/keys.ts`; UTF-8, history, cursor, Ctrl/scroll keys |
+| 6 | T6.3 | Render AgentEvent vào TUI (stream/spinner/tool/cost/scroll) | Done | `src/ui/tui/tui.ts`; streaming, spinner, tool result, header cost/context |
+| 6 | T6.4 | Permission panel + preview diff + y/n/Ctrl+C | Done | Panel preview, y/Y allow, n/Esc/other deny, Ctrl+C deny+abort |
+| 6 | T6.5 | Wiring `--tui`/`--plan`, fallback non-TTY, cleanup, README | Done | `src/ui/cli.ts`, `src/index.ts`; fallback REPL; test CLI TUI; smoke tmux TTY |
+| — | V2 | MCP, skill, hook, subagent, web tool, memory, non-interactive | Todo | Chưa chia task chi tiết |
 
 ## 3. Quyết định phát sinh
 
@@ -96,18 +96,20 @@ Chỉ ghi ở đây các quyết định nhỏ phát sinh trong quá trình làm
 
 ## 4. Trạng thái working tree
 
-Sạch sau commit cập nhật kế hoạch TUI tối giản. Cập nhật `docs/plan.md` (mục 3.8, D13,
-Giai đoạn 6) và `docs/status.md` (task T6.1–T6.5); chưa có code TUI.
+Sạch sau commit Phase 6 (TUI tối giản). Thêm mới `src/ui/tui/{screen,keys,tui,index}.ts`,
+test `test/unit/tui-{screen,keys,app}.test.ts`, `test/integration/tui-cli.test.ts`; cập nhật
+`src/ui/cli.ts`, `src/ui/index.ts`, `src/index.ts`, `README.md`, `docs/plan.md`, `docs/status.md`.
 
 ## 5. Handoff cho session sau
 
 1. Đọc `AGENTS.md`, `docs/spec.md`, `docs/plan.md` (ít nhất mục 1–5, 9), rồi đọc file này.
 2. Kiểm tra mục 1 và 2 để biết task hiện tại; nếu có `In Progress`, tiếp tục task đó.
-3. Task kế tiếp: **T6.1** — TUI screen buffer/layout thuần ANSI (Giai đoạn 6, trước V2).
-4. Lệnh kiểm tra V1: `npm run build`, `npm test` (111 test), `npm run lint`,
+3. Task kế tiếp: **V2** — cần chia task chi tiết trong `docs/plan.md` trước khi code.
+4. Lệnh kiểm tra: `npm run build`, `npm test` (134 test), `npm run lint`,
    `npm run format:check`, `npm run eval -- --fake` (7/7 pass). Chưa cần API key.
-5. Eval live: `DEEPSEEK_API_KEY=... npm run eval -- --live` (đã pass 7/7); không commit key.
-6. Sau khi làm xong task: cập nhật bảng trạng thái, ghi session log, cập nhật mục 4–5.
+5. Chạy TUI: `node dist/index.js --tui` (cần TTY; fallback REPL nếu pipe), thêm `--plan` nếu muốn read-only.
+6. Eval live: `DEEPSEEK_API_KEY=... npm run eval -- --live` (đã pass 7/7); không commit key.
+7. Sau khi làm xong task: cập nhật bảng trạng thái, ghi session log, cập nhật mục 4–5.
 
 ## 6. Session log
 
@@ -123,3 +125,4 @@ Giai đoạn 6) và `docs/status.md` (task T6.1–T6.5); chưa có code TUI.
 | 2026-12-16 | Phase 5 (V1): streaming + retry/backoff, compaction context, session JSONL/branch, workspace info + instructions + verify commands, todo + plan mode, checkpoint/rollback, CLI commands, JSONL logger redaction, eval suite E1–E7 | T5.1–T5.10 Done; V1 hoàn thành; 111 test pass; eval fake 7/7; build/lint/format:check pass | `src/agent/**`, `src/workspace/**`, `src/model/**`, `src/logging/index.ts`, `src/permission/index.ts`, `src/tools/executor.ts`, `src/ui/**`, `config/default.json`, `eval/**`, `package.json`, `test/**`, `README.md`, `AGENTS.md`, `docs/plan.md`, `docs/status.md` |
 | 2026-12-16 | Smoke test DeepSeek thật qua `npm run eval -- --live`: chạy đủ E1–E7 (stream + tool use + permission + verify) | 7/7 pass, tổng cost ~$0.011, không có policy violation; key không lưu repo | `docs/status.md` (kết quả ghi ở /tmp/eval-live-all.jsonl, không commit) |
 | 2026-12-16 | Lập kế hoạch TUI tối giản (Giai đoạn 6) trước V2: layout, input raw mode, event rendering, permission panel, wiring `--tui`; D13 Proposed | Kế hoạch đã cập nhật; chưa code | `docs/plan.md`, `docs/status.md` |
+| 2026-12-16 | Triển khai TUI tối giản: screen buffer ANSI thuần, key reducer, TuiApp, panel xin phép, wiring `--tui`/`--plan`, fallback REPL; D13 chuyển Accepted | T6.1–T6.5 Done; 134 test pass; eval fake 7/7; smoke tạm trên tmux TTY | `src/ui/tui/**`, `src/ui/cli.ts`, `src/ui/index.ts`, `src/index.ts`, `test/unit/tui-*.test.ts`, `test/integration/tui-cli.test.ts`, `README.md`, `docs/plan.md`, `docs/status.md` |

@@ -285,7 +285,7 @@ TTY thì cảnh báo và fallback REPL. Parse thêm `--plan` cho đồng bộ v�
 | D10 | Secret | Chỉ biến môi trường, không ghi file/log | An toàn | Để trong config (rủi ro lộ) |
 | D11 | Lưu phiên/log | JSONL + redaction | Append/đọc lại dễ, hợp CI | SQLite (chưa cần) |
 | D12 | Cách ly (V1) | **Accepted** — mặc định chỉ path confinement + permission + timeout; sandbox (container/process) là cấu hình tùy chọn | Triển khai dần | Sandbox bắt buộc (phụ thuộc môi trường) |
-| D13 | TUI tối giản | **Proposed** — ANSI thuần + Node built-ins (`readline.emitKeypressEvents`), alternate screen, không thêm runtime dep; opt-in `--tui`, fallback REPL khi không phải TTY; module `src/ui/tui/**` | Giữ dependency tối thiểu, không sửa lõi, test được bằng screen buffer thuần | `ink`/`blessed`/TUI framework (thêm dep, nặng), giữ REPL mãi (thiếu trải nghiệm UI) |
+| D13 | TUI tối giản | **Accepted** — ANSI thuần + Node built-ins (`readline.emitKeypressEvents`), alternate screen, không thêm runtime dep; opt-in `--tui`, fallback REPL khi không phải TTY; module `src/ui/tui/**` | Giữ dependency tối thiểu, không sửa lõi, test được bằng screen buffer thuần | `ink`/`blessed`/TUI framework (thêm dep, nặng), giữ REPL mãi (thiếu trải nghiệm UI) |
 
 Phụ thuộc: runtime `zod`; dev `typescript`, `tsx`, `vitest`, `eslint`, `prettier`, `@types/node`.
 

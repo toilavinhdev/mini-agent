@@ -33,6 +33,8 @@ principles of bounded context, verifiable results, and safe-by-default actions.
 - **CLI** — REPL with tool activity, cost summary, Ctrl+C cancellation, and commands:
   `/help`, `/exit`, `/clear`, `/summarize`, `/model`, `/cost`, `/add`, `/todos`, `/plan`,
   `/rollback`, `/save`, `/sessions`, `/open`, `/branch`
+- **Minimal TUI** — `--tui` alternate-screen interface with header/status, scrollable
+  viewport, streaming text, approval panel, raw key input and REPL fallback
 - **Eval suite** — `npm run eval -- --fake|--live` with E1–E7 tasks and metrics
 
 ## Requirements
@@ -54,6 +56,21 @@ Or run from source in watch-free dev mode:
 ```sh
 npm run dev
 ```
+
+Minimal full-screen TUI (ANSI only, no extra dependencies; automatically falls back to
+REPL when not attached to a TTY):
+
+```sh
+node dist/index.js --tui
+# or from source
+npm run dev -- --tui
+```
+
+TUI layout: header (model, plan mode, cost, context, git, workspace), scrollable
+conversation viewport, approval panel with diff preview and a bottom input line.
+Keys: `Enter` submit, `Up/Down` history, `PgUp/PgDn/Home/End` scroll,
+`Ctrl+C` cancel turn / press twice when idle to exit, `Ctrl+D` exit, `Ctrl+L` redraw.
+The `--plan` flag starts in read-only plan mode (`--tui --plan`).
 
 Useful REPL commands inside a session:
 
@@ -179,7 +196,7 @@ src/
   workspace/            # path confinement, ignore rules, glob, checkpoint, project info
   config/               # zod schema and layered loader
   logging/              # logger interface, secret redaction, JSONL logger
-  ui/                   # REPL, event renderer, CLI wiring
+  ui/                   # REPL, event renderer, CLI wiring, minimal TUI (ui/tui/)
  test/
   unit/ integration/
 ```

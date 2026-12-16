@@ -14,6 +14,7 @@ import { loadConfig, type Config } from "../config/index.js";
 import { JsonlLogger, noopLogger, type Logger } from "../logging/index.js";
 import { createAnthropicClientFromConfig, type ModelClient } from "../model/index.js";
 import { PermissionEngine } from "../permission/index.js";
+import type { ApprovalDecision, PermissionRequest } from "../permission/index.js";
 import { ToolExecutor } from "../tools/executor.js";
 import { createBashTool } from "../tools/bash.js";
 import { createFileTools } from "../tools/files.js";
@@ -27,6 +28,7 @@ import {
 } from "../workspace/info.js";
 import { renderEvent } from "./render.js";
 import { Repl, type ReplCommand } from "./repl.js";
+import { TuiApp } from "./tui/tui.js";
 
 export interface StartCliOptions {
   cwd?: string;
@@ -35,6 +37,8 @@ export interface StartCliOptions {
   input?: NodeJS.ReadableStream;
   output?: NodeJS.WritableStream;
   color?: boolean;
+  /** Bật giao diện TUI tối giản (fallback REPL nếu không phải TTY). */
+  tui?: boolean;
   /** Bật plan mode ban đầu: chỉ đọc, chờ duyệt mới cho sửa. */
   planMode?: boolean;
   /** Thư mục lưu session JSONL (mặc định ~/.mini-agent/sessions). */
@@ -50,6 +54,11 @@ interface LoggerHandle extends Logger {
   close?: () => Promise<void>;
 }
 
+// Giao diện tối thiểu mà executor cần cho callback xin phép (Repl và TuiApp đều có).
+interface UiController {
+  requestPermission(request: PermissionRequest): Promise<ApprovalDecision>;
+}
+
 /** Khởi động CLI và chờ tới khi REPL đóng (hoặc lỗi khởi động). */
 export async function startCli(options: StartCliOptions = {}): Promise<void> {
   const cwd = options.cwd ?? processCwd();
@@ -57,14 +66,17 @@ export async function startCli(options: StartCliOptions = {}): Promise<void> {
   const env = options.env ?? processEnv;
   const input = options.input ?? process.stdin;
   const output = options.output ?? process.stdout;
-  const color =
-    options.color ??
-    Boolean(
-      "isTTY" in output &&
-      (output as NodeJS.WriteStream).isTTY &&
-      "isTTY" in input &&
-      (input as NodeJS.ReadStream).isTTY,
-    );
+  const isTty = Boolean(
+    "isTTY" in output &&
+    (output as NodeJS.WriteStream).isTTY &&
+    "isTTY" in input &&
+    (input as NodeJS.ReadStream).isTTY,
+  );
+  const color = options.color ?? isTty;
+  const useTui = Boolean(options.tui && isTty);
+  if (options.tui && !isTty) {
+    output.write("TUI requires a TTY; falling back to REPL.\n");
+  }
 
   // Logger JSONL mặc định nằm trong ~/.mini-agent/logs; tự redaction mọi dòng ghi.
   let logger: LoggerHandle;
@@ -94,8 +106,9 @@ export async function startCli(options: StartCliOptions = {}): Promise<void> {
     const workspace = new Workspace({ root: cwd });
 
     // Thu thập thông tin workspace + chỉ dẫn dự án + lệnh verify để đưa vào system prompt.
+    const workspaceInfo = getWorkspaceInfo(workspace.root);
     const systemPrompt = buildSystemPrompt({
-      workspaceInfo: getWorkspaceInfo(workspace.root),
+      workspaceInfo,
       instructions: loadProjectInstructions(workspace.root),
       commands: detectProjectCommands(workspace.root),
     });
@@ -125,8 +138,8 @@ export async function startCli(options: StartCliOptions = {}): Promise<void> {
     });
     const checkpoint = new CheckpointManager();
 
-    // Executor cần callback duyệt trong khi REPL được tạo sau loop; dùng holder để nối muộn.
-    const replHolder: { current?: Repl } = {};
+    // Executor cần callback duyệt trong khi UI được tạo sau loop; dùng holder để nối muộn.
+    const uiHolder: { current?: UiController } = {};
     const executor = new ToolExecutor({
       registry,
       workspaceRoot: workspace.root,
@@ -134,11 +147,11 @@ export async function startCli(options: StartCliOptions = {}): Promise<void> {
       permissionEngine,
       checkpoint,
       requestApproval: async (request) => {
-        if (!replHolder.current) {
+        if (!uiHolder.current) {
           return "deny";
         }
         logger.info("permission_request", { request });
-        const decision = await replHolder.current.requestPermission(request);
+        const decision = await uiHolder.current.requestPermission(request);
         logger.info("permission_decision", { tool: request.tool, decision });
         return decision;
       },
@@ -149,6 +162,8 @@ export async function startCli(options: StartCliOptions = {}): Promise<void> {
       ? options.createModel(config, env)
       : createAnthropicClientFromConfig(config, env);
 
+    // TUI instance được gán sau khi tạo loop/commands; event sẽ được route vào TUI nếu có.
+    let tuiApp: TuiApp | undefined;
     const loop = new AgentLoop({
       model,
       registry,
@@ -157,7 +172,11 @@ export async function startCli(options: StartCliOptions = {}): Promise<void> {
       systemPrompt,
       checkpoint,
       onEvent: (event) => {
-        renderEvent(event, output, color);
+        if (tuiApp) {
+          tuiApp.handleEvent(event);
+        } else {
+          renderEvent(event, output, color);
+        }
         logger.info("agent_event", { event });
       },
     });
@@ -178,9 +197,13 @@ export async function startCli(options: StartCliOptions = {}): Promise<void> {
       await sessionStore.save(currentSession);
     };
 
-    /** Ghi một dòng thông báo cho người dùng. */
+    /** Ghi một dòng thông báo: vào viewport TUI nếu đang ở TUI, còn lại ghi ra output. */
     const print = (text: string): void => {
-      output.write(`${text}\n`);
+      if (tuiApp) {
+        tuiApp.appendLines(text.split("\n"));
+      } else {
+        output.write(`${text}\n`);
+      }
     };
 
     // Các lệnh mở rộng của REPL (V1): clear, summarize, model, cost, add, todo, plan, rollback, session.
@@ -377,29 +400,53 @@ export async function startCli(options: StartCliOptions = {}): Promise<void> {
       return result;
     };
 
-    const repl = new Repl({
-      input,
-      output,
-      terminal: color,
-      commands,
-      runTurn,
-    });
-    replHolder.current = repl;
-
     logger.info("startup", {
       model: config.model.name,
       baseUrl: config.model.baseUrl,
       workspace: workspace.root,
       sessionId: currentSession.meta.id,
       planMode: permissionEngine.isReadOnly,
+      ui: useTui ? "tui" : "repl",
     });
 
-    // Banner ngắn gọn để người dùng biết model và workspace đang dùng.
-    output.write(
-      `mini-agent — model=${config.model.name} workspace=${workspace.root} (Ctrl+C twice to exit)\n`,
-    );
     try {
-      await repl.start();
+      if (useTui) {
+        // TUI tối giản: header lấy số liệu động từ loop/permission/config.
+        tuiApp = new TuiApp({
+          input,
+          output,
+          commands,
+          runTurn,
+          color,
+          getHeader: () => ({
+            model: config.model.name,
+            workspace: workspace.root,
+            git: workspaceInfo.vcs
+              ? { branch: workspaceInfo.vcs.branch, dirty: workspaceInfo.vcs.dirty }
+              : null,
+            planMode: permissionEngine.isReadOnly,
+            costUsd: loop.sessionUsage.costUsd,
+            contextTokens: loop.getContextUsage().estimatedTokens,
+            maxContextTokens: config.limits.maxTokensContext,
+          }),
+        });
+        uiHolder.current = tuiApp;
+        await tuiApp.start();
+      } else {
+        const repl = new Repl({
+          input,
+          output,
+          terminal: color,
+          commands,
+          runTurn,
+        });
+        uiHolder.current = repl;
+        // Banner ngắn gọn để người dùng biết model và workspace đang dùng.
+        output.write(
+          `mini-agent — model=${config.model.name} workspace=${workspace.root} (Ctrl+C twice to exit)\n`,
+        );
+        await repl.start();
+      }
     } finally {
       if (loop.getMessages().length > 0) {
         await saveCurrentSession();

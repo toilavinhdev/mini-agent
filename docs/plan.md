@@ -378,6 +378,10 @@ Quy tắc kiểm tra:
 - Cost = `inputTokens * inputPerMillionUsd/1e6 + outputTokens * outputPerMillionUsd/1e6`.
 - Thiếu usage hoặc pricing = 0 ⇒ bỏ qua kiểm tra cost, chỉ dựa vào `maxStepsPerTurn`.
 - Giá trong `model.pricing` là mặc định tham khảo; cần cập nhật theo bảng giá DeepSeek hiện hành.
+- Biến môi trường ghi đè config: `MINI_AGENT_MODEL`, `MINI_AGENT_BASE_URL`, `MINI_AGENT_MAX_TOKENS`,
+  `MINI_AGENT_MAX_STEPS`, `MINI_AGENT_MAX_COST_PER_TURN`, `MINI_AGENT_MAX_COST_PER_SESSION`,
+  `MINI_AGENT_MAX_TOOL_OUTPUT_BYTES` (sai kiểu ⇒ lỗi khởi động nêu tên biến).
+- Schema zod dùng `.strict()`: field lạ bị từ chối; lỗi nêu đường dẫn field (ví dụ `limits.maxStepsPerTurn`).
 
 ---
 

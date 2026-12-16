@@ -17,11 +17,11 @@ principles of bounded context, verifiable results, and safe-by-default actions.
 
 ## Goals
 
-| Milestone | Goal |
-|---|---|
-| **MVP (P0)** | Find a bug, fix it, run a verification command, with permission prompts |
-| **V1 (P1)** | Work in long sessions on real projects: streaming, retries, context compaction, sessions, planning, rollback, logging |
-| **V2 (P2)** | Extend without touching the core: provider swap, background tools, web tools, skills, hooks, MCP, subagents |
+| Milestone    | Goal                                                                                                                  |
+| ------------ | --------------------------------------------------------------------------------------------------------------------- |
+| **MVP (P0)** | Find a bug, fix it, run a verification command, with permission prompts                                               |
+| **V1 (P1)**  | Work in long sessions on real projects: streaming, retries, context compaction, sessions, planning, rollback, logging |
+| **V2 (P2)**  | Extend without touching the core: provider swap, background tools, web tools, skills, hooks, MCP, subagents           |
 
 ## Planned MVP scope
 

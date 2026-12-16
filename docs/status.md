@@ -4,19 +4,19 @@ Nguồn duy nhất theo dõi tiến độ. Định nghĩa task và tiêu chí ng
 `docs/plan.md` mục 5; file này chỉ ghi trạng thái, quyết định phát sinh và handoff.
 
 - Cập nhật lần cuối: 2026-12-16
-- Người cập nhật: session khởi tạo tài liệu
+- Người cập nhật: session Phase 0
 
 ## 1. Tổng quan
 
 | Hạng mục | Giá trị |
 |---|---|
-| Mốc hiện tại | MVP (P0) — giai đoạn planning xong, chưa viết code |
-| Giai đoạn | Giai đoạn 0 — Khung dự án (chưa bắt đầu) |
-| Task hoàn thành | T0.1 (chốt Q1–Q13) |
+| Mốc hiện tại | MVP (P0) — Giai đoạn 0 hoàn thành, bắt đầu Giai đoạn 1 |
+| Giai đoạn | Giai đoạn 1 — Lõi agent (tool giả) (chưa bắt đầu) |
+| Task hoàn thành | T0.1–T0.5 |
 | Task đang làm | Không có |
-| Task tiếp theo | T0.2 — khởi tạo `package.json`, `tsconfig` strict, ESLint/Prettier, vitest |
-| Blocker | Không có blocker code. Repo GitHub `toilavinhdev/mini-agent` chưa tồn tại nên chưa push được (chưa cần cho giai đoạn 0) |
-| Git | Nhánh `master` (working tree sạch), đã push lên `origin/master` (`git@github.com:toilavinhdev/mini-agent.git`); commit đầu `0911b3b` |
+| Task tiếp theo | T1.1 — `model/`: kiểu trung lập + `FakeModelClient` |
+| Blocker | Không có |
+| Git | Nhánh `master` (working tree sạch), đã push lên `origin/master`; commit Phase 0 xem `git log` |
 
 ## 2. Bảng trạng thái công việc
 
@@ -26,11 +26,11 @@ Quy ước: `Todo` → `In Progress` → `Done` (hoặc `Blocked`). Chỉ đánh
 | GĐ | Task | Nội dung | Trạng thái | Ghi chú |
 |---|---|---|---|---|
 | 0 | T0.1 | Chốt câu hỏi mở, cập nhật quyết định | Done | Q1–Q13 đã chốt (`docs/plan.md` mục 9) |
-| 0 | T0.2 | `package.json`, `tsconfig` strict, ESLint/Prettier, vitest | Todo | **Next** |
-| 0 | T0.3 | `config/default.json` + schema zod + loader gộp tầng | Todo | Đã có sẵn `config/default.json` |
-| 0 | T0.4 | Cấu trúc thư mục + module rỗng theo 3.1 | Todo | |
-| 0 | T0.5 | CI: build + test + lint | Todo | |
-| 1 | T1.1 | `model/`: kiểu trung lập + `FakeModelClient` | Todo | |
+| 0 | T0.2 | `package.json`, `tsconfig` strict, ESLint/Prettier, vitest | Done | build/test/lint/format:check chạy được |
+| 0 | T0.3 | `config/default.json` + schema zod + loader gộp tầng | Done | Schema strict + loader env/user/project/core + test |
+| 0 | T0.4 | Cấu trúc thư mục + module rỗng theo 3.1 | Done | Placeholder module + test import boundary |
+| 0 | T0.5 | CI: build + test + lint | Done | `.github/workflows/ci.yml` (thêm format:check) |
+| 1 | T1.1 | `model/`: kiểu trung lập + `FakeModelClient` | Todo | **Next** |
 | 1 | T1.2 | `tools/`: registry + executor + `echo` tool | Todo | |
 | 1 | T1.3 | `agent/loop`: vòng lặp, context, dừng khi end/limit/abort | Todo | |
 | 1 | T1.4 | Xử lý lỗi validate/execute/unknown tool | Todo | |
@@ -77,25 +77,23 @@ Chỉ ghi ở đây các quyết định nhỏ phát sinh trong quá trình làm
 |---|---|---|
 | 2026-12-16 | Không ghi `[TASK_ID]`/`[NO-TICKET]` trong commit; repo không có ticket | Yêu cầu người dùng |
 | 2026-12-16 | Theo dõi tiến độ trong `docs/status.md`, không nhân bản định nghĩa task | Tránh lệch với `docs/plan.md` |
+| 2026-12-16 | Package ESM (`type: module`), TS strict + NodeNext, zod schema `.strict()`, env override `MINI_AGENT_*` | Nhất quán với Node >= 22, bắt lỗi cấu hình sớm |
 
 ## 4. Trạng thái working tree
 
-Sạch (đã commit `0911b3b`). File trong commit đầu:
-
-- `AGENTS.md`
-- `README.md`
-- `.gitignore`
-- `config/default.json`
-- `docs/spec.md`
-- `docs/plan.md`
-- `docs/status.md`
+Sạch sau commit Phase 0. Thêm mới trong Phase 0: `package.json`, `package-lock.json`,
+`tsconfig.json`, `eslint.config.js`, `.prettierrc.json`, `.prettierignore`,
+`.github/workflows/ci.yml`, `src/config/{schema,loader,index}.ts`, entry + placeholder
+module trong `src/`, `test/unit/{config,architecture}.test.ts`; cập nhật `config/default.json`
+(format) và `README.md` (format bảng).
 
 ## 5. Handoff cho session sau
 
 1. Đọc `AGENTS.md`, `docs/spec.md`, `docs/plan.md` (ít nhất mục 1–5, 9), rồi đọc file này.
 2. Kiểm tra mục 1 và 2 để biết task hiện tại; nếu có `In Progress`, tiếp tục task đó.
-3. Task kế tiếp: **T0.2** — `package.json`, `tsconfig` strict, ESLint/Prettier, vitest.
-4. Chưa có API key/package; không cần gọi mạng cho giai đoạn 0.
+3. Task kế tiếp: **T1.1** — `model/`: kiểu trung lập + `FakeModelClient` (Giai đoạn 1).
+4. Lệnh kiểm tra Phase 0: `npm ci`, `npm run build`, `npm test` (14 test), `npm run lint`,
+   `npm run format:check`. Chưa cần API key; không gọi mạng thật.
 5. Sau khi làm xong task: cập nhật bảng trạng thái, ghi session log, cập nhật mục 4–5.
 
 ## 6. Session log
@@ -103,3 +101,4 @@ Sạch (đã commit `0911b3b`). File trong commit đầu:
 | Ngày | Tóm tắt | Kết quả | File thay đổi |
 |---|---|---|---|
 | 2026-12-16 | Đọc spec, sinh tài liệu kế hoạch/kiến trúc/công nghệ/ADR/câu hỏi mở; gộp thành `docs/plan.md`; chốt Q1–Q13; tạo `config/default.json`, `README.md`, `AGENTS.md`, `docs/status.md`; init git local; commit đầu; push lên GitHub | Planning xong; đã push `master` lên `origin` | Tất cả file docs/config hiện có |
+| 2026-12-16 | Phase 0: khởi tạo package/tooling (TS strict, ESLint/Prettier, vitest), config schema + loader nhiều tầng, cấu trúc module placeholder, CI workflow | T0.2–T0.5 Done; 14 test pass; build/lint/format:check pass | `package.json`, `package-lock.json`, `tsconfig.json`, `eslint.config.js`, `.prettierrc.json`, `.prettierignore`, `.github/workflows/ci.yml`, `src/**`, `test/unit/**`, `docs/plan.md`, `docs/status.md`, `config/default.json`, `README.md` |

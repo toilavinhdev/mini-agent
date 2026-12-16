@@ -1,0 +1,90 @@
+import { z } from "zod";
+
+export const actionClassSchema = z.enum(["read", "write", "exec", "network"]);
+export type ActionClass = z.infer<typeof actionClassSchema>;
+
+export const decisionSchema = z.enum(["allow", "ask", "deny"]);
+export type PermissionDecision = z.infer<typeof decisionSchema>;
+
+const urlSchema = z.string().refine((value) => URL.canParse(value), {
+  message: "must be a valid URL",
+});
+
+const pricingSchema = z
+  .object({
+    inputPerMillionUsd: z.number().nonnegative(),
+    outputPerMillionUsd: z.number().nonnegative(),
+  })
+  .strict();
+
+const modelSchema = z
+  .object({
+    provider: z.string().min(1),
+    baseUrl: urlSchema,
+    name: z.string().min(1),
+    apiKeyEnv: z.string().min(1),
+    maxTokens: z.number().int().positive(),
+    pricing: pricingSchema,
+  })
+  .strict();
+
+const limitsSchema = z
+  .object({
+    maxStepsPerTurn: z.number().int().positive(),
+    maxCostPerTurnUsd: z.number().nonnegative(),
+    maxCostPerSessionUsd: z.number().nonnegative(),
+    maxTokensContext: z.number().int().positive(),
+    maxToolOutputBytes: z.number().int().positive(),
+    bashTimeoutMs: z.number().int().positive(),
+    bashMaxTimeoutMs: z.number().int().positive(),
+    repeatDetectionThreshold: z.number().int().positive(),
+    maxGrepMatches: z.number().int().positive(),
+    maxFindResults: z.number().int().positive(),
+    maxListEntries: z.number().int().positive(),
+  })
+  .strict()
+  .refine((limits) => limits.bashTimeoutMs <= limits.bashMaxTimeoutMs, {
+    message: "bashTimeoutMs must not exceed bashMaxTimeoutMs",
+    path: ["bashTimeoutMs"],
+  });
+
+const permissionMatchSchema = z
+  .object({
+    actionClass: actionClassSchema.optional(),
+    tool: z.string().min(1).optional(),
+    path: z.string().min(1).optional(),
+    commandPrefix: z.string().min(1).optional(),
+  })
+  .strict();
+
+const permissionRuleSchema = z
+  .object({
+    match: permissionMatchSchema,
+    decision: decisionSchema,
+  })
+  .strict();
+
+const permissionsSchema = z
+  .object({
+    defaults: z
+      .object({
+        read: decisionSchema,
+        write: decisionSchema,
+        exec: decisionSchema,
+        network: decisionSchema,
+      })
+      .strict(),
+    rules: z.array(permissionRuleSchema),
+  })
+  .strict();
+
+export const configSchema = z
+  .object({
+    model: modelSchema,
+    limits: limitsSchema,
+    permissions: permissionsSchema,
+  })
+  .strict();
+
+export type Config = z.infer<typeof configSchema>;
+export type PermissionRule = z.infer<typeof permissionRuleSchema>;

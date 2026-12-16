@@ -96,7 +96,7 @@ function setup(
     config,
     onEvent: (event) => events.push(event),
   });
-  return { config, fake, events, loop, executor, executions: () => executions };
+  return { config, fake, events, loop, executor, registry, executions: () => executions };
 }
 
 describe("AgentLoop", () => {
@@ -379,16 +379,164 @@ describe("AgentLoop", () => {
     expect(toolMessages).toHaveLength(2);
   });
 
-  it("stops cleanly on model errors", async () => {
+  it("stops cleanly on non-retryable model errors", async () => {
     const events: AgentEvent[] = [];
-    const harness = setup([new ModelError("rate_limit", "429 too many requests")], { events });
+    const harness = setup([new ModelError("auth", "401 invalid key")], { events });
 
     const result = await harness.loop.runTurn("hello");
 
     expect(result.reason).toBe("model_error");
-    expect(result.error).toContain("429");
+    expect(result.error).toContain("401");
     expect(result.steps).toBe(1);
+    expect(harness.fake.requests).toHaveLength(1);
     const lastEvent = events.at(-1);
-    expect(lastEvent?.type === "turn_end" ? lastEvent.error : undefined).toContain("429");
+    expect(lastEvent?.type === "turn_end" ? lastEvent.error : undefined).toContain("401");
+  });
+
+  it("retries retryable provider errors with exponential backoff", async () => {
+    const events: AgentEvent[] = [];
+    const harness = setup(
+      [
+        new ModelError("overloaded", "busy 529"),
+        new ModelError("rate_limit", "429 slow down"),
+        textResponse("recovered"),
+      ],
+      {
+        events,
+        mutateConfig(config) {
+          config.model.maxRetries = 2;
+          config.model.retryBaseDelayMs = 1;
+          config.model.retryMaxDelayMs = 2;
+        },
+      },
+    );
+
+    const result = await harness.loop.runTurn("hello");
+
+    expect(result.reason).toBe("end");
+    expect(result.finalText).toBe("recovered");
+    expect(result.steps).toBe(1);
+    expect(harness.fake.requests).toHaveLength(3);
+    const retries = events.filter((event) => event.type === "model_retry");
+    expect(retries).toHaveLength(2);
+    expect(retries[0]).toMatchObject({ attempt: 1, delayMs: 1, kind: "overloaded" });
+    expect(retries[1]).toMatchObject({ attempt: 2, delayMs: 2, kind: "rate_limit" });
+  });
+
+  it("does not retry non-retryable provider errors", async () => {
+    const events: AgentEvent[] = [];
+    const harness = setup([new ModelError("invalid_request", "400 bad")], {
+      events,
+      mutateConfig(config) {
+        config.model.maxRetries = 2;
+        config.model.retryBaseDelayMs = 1;
+      },
+    });
+
+    const result = await harness.loop.runTurn("hello");
+
+    expect(result.reason).toBe("model_error");
+    expect(harness.fake.requests).toHaveLength(1);
+    expect(events.some((event) => event.type === "model_retry")).toBe(false);
+  });
+
+  it("returns the last retryable error when retries are exhausted", async () => {
+    const harness = setup(
+      [new ModelError("overloaded", "529 first"), new ModelError("overloaded", "529 second")],
+      {
+        mutateConfig(config) {
+          config.model.maxRetries = 1;
+          config.model.retryBaseDelayMs = 1;
+        },
+      },
+    );
+
+    const result = await harness.loop.runTurn("hello");
+
+    expect(result.reason).toBe("model_error");
+    expect(result.error).toContain("529 second");
+    expect(harness.fake.requests).toHaveLength(2);
+  });
+
+  it("streams text deltas when the model supports streaming", async () => {
+    const events: AgentEvent[] = [];
+    const harness = setup([textResponse("hello streaming world")], { events });
+    // Thay model bằng bản có stream để luồng đi qua nhánh streaming của loop.
+    const streamingModel = new FakeModelClient([textResponse("hello streaming world")], {
+      streaming: true,
+      chunkSize: 5,
+    });
+    const loop = new AgentLoop({
+      model: streamingModel,
+      registry: harness.registry,
+      executor: harness.executor,
+      config: harness.config,
+      onEvent: (event) => events.push(event),
+    });
+
+    const result = await loop.runTurn("hi");
+
+    expect(result.reason).toBe("end");
+    expect(result.finalText).toBe("hello streaming world");
+    const deltas = events.filter((event) => event.type === "text_delta");
+    expect(deltas.map((event) => (event.type === "text_delta" ? event.text : "")).join("")).toBe(
+      "hello streaming world",
+    );
+    expect(events.some((event) => event.type === "model_end" && event.streamed)).toBe(true);
+  });
+
+  it("compacts context before model call when near the limit", async () => {
+    const events: AgentEvent[] = [];
+    const harness = setup([textResponse("done")], {
+      events,
+      mutateConfig(config) {
+        config.limits.maxTokensContext = 120;
+      },
+    });
+    harness.loop.replaceMessages([
+      { role: "user", content: `Goal: fix bug X ${"x".repeat(2000)}` },
+      { role: "assistant", content: "Decision: use approach Y" },
+      { role: "user", content: "old request" },
+      { role: "assistant", content: "old progress" },
+      { role: "user", content: "older request" },
+      { role: "assistant", content: "older progress" },
+      { role: "user", content: "recent request" },
+      { role: "assistant", content: "recent progress" },
+    ]);
+
+    const result = await harness.loop.runTurn("new request");
+
+    expect(result.reason).toBe("end");
+    const compacted = events.find((event) => event.type === "context_compacted");
+    expect(compacted).toBeDefined();
+    if (compacted?.type === "context_compacted") {
+      expect(compacted.tokensAfter).toBeLessThan(compacted.tokensBefore);
+    }
+    const firstMessage = harness.fake.requests[0]?.messages[0];
+    expect(firstMessage?.role).toBe("user");
+    expect(firstMessage?.content).toContain("Goal: fix bug X");
+    expect(firstMessage?.content).toContain("Decision: use approach Y");
+  });
+
+  it("handles /summarize style forced compaction via compactContext", async () => {
+    const harness = setup([textResponse("ok")], {
+      mutateConfig(config) {
+        config.limits.maxTokensContext = 100000;
+      },
+    });
+    harness.loop.replaceMessages([
+      { role: "user", content: "Goal: refactor parser" },
+      { role: "assistant", content: "Decision: keep API stable" },
+      { role: "user", content: "more work" },
+      { role: "assistant", content: "still working" },
+    ]);
+
+    const result = await harness.loop.compactContext(true);
+
+    expect(result.summarized).toBe(true);
+    expect(result.messages[0]?.role).toBe("user");
+    expect(result.messages[0]?.role === "user" ? result.messages[0].content : "").toContain(
+      "Goal: refactor parser",
+    );
   });
 });

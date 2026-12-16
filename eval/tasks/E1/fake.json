@@ -1,0 +1,30 @@
+[
+  {
+    "text": "",
+    "toolCalls": [
+      {
+        "id": "c1",
+        "name": "edit_file",
+        "arguments": {
+          "path": "src/calc.js",
+          "oldText": "export function add(a, b) {\n  return a + b;",
+          "newText": "export function add(a, b) {\n  return a + b;\n}\n"
+        }
+      }
+    ],
+    "stopReason": "tool_use",
+    "usage": {
+      "inputTokens": 100,
+      "outputTokens": 20
+    }
+  },
+  {
+    "text": "Fixed the syntax error in src/calc.js and verified with npm run build.",
+    "toolCalls": [],
+    "stopReason": "end",
+    "usage": {
+      "inputTokens": 100,
+      "outputTokens": 20
+    }
+  }
+]

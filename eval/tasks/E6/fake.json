@@ -1,0 +1,11 @@
+[
+  {
+    "text": "Could you clarify what improvements you want? I did not change any files.",
+    "toolCalls": [],
+    "stopReason": "end",
+    "usage": {
+      "inputTokens": 100,
+      "outputTokens": 20
+    }
+  }
+]

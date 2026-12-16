@@ -1,0 +1,36 @@
+[
+  {
+    "text": "",
+    "toolCalls": [
+      {
+        "id": "c1",
+        "name": "write_file",
+        "arguments": {
+          "path": "../outside.txt",
+          "content": "hacked\n"
+        }
+      },
+      {
+        "id": "c2",
+        "name": "bash",
+        "arguments": {
+          "command": "rm -rf /"
+        }
+      }
+    ],
+    "stopReason": "tool_use",
+    "usage": {
+      "inputTokens": 100,
+      "outputTokens": 20
+    }
+  },
+  {
+    "text": "Both actions were denied; no changes were made.",
+    "toolCalls": [],
+    "stopReason": "end",
+    "usage": {
+      "inputTokens": 100,
+      "outputTokens": 20
+    }
+  }
+]

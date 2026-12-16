@@ -150,6 +150,62 @@ describe("AnthropicModelClient", () => {
     );
   });
 
+  it("streams SSE text deltas and tool_use input_json_delta", async () => {
+    const sse = [
+      { type: "message_start", message: { usage: { input_tokens: 9, output_tokens: 1 } } },
+      { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } },
+      { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "Hel" } },
+      { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "lo" } },
+      { type: "content_block_stop", index: 0 },
+      {
+        type: "content_block_start",
+        index: 1,
+        content_block: { type: "tool_use", id: "toolu_1", name: "echo", input: {} },
+      },
+      {
+        type: "content_block_delta",
+        index: 1,
+        delta: { type: "input_json_delta", partial_json: '{"text":"hi"}' },
+      },
+      { type: "content_block_stop", index: 1 },
+      {
+        type: "message_delta",
+        delta: { stop_reason: "tool_use" },
+        usage: { output_tokens: 7 },
+      },
+      { type: "message_stop" },
+    ]
+      .map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`)
+      .join("");
+
+    await withServer(
+      (_req, res) => {
+        res.setHeader("content-type", "text/event-stream");
+        res.end(`${sse}data: [DONE]\n\n`);
+      },
+      async (baseUrl, captured) => {
+        const client = new AnthropicModelClient({ baseUrl, apiKey: "k", model: "m" });
+        const events = [];
+        for await (const event of client.stream(makeRequest())) {
+          events.push(event);
+        }
+        expect(captured[0]?.body.stream).toBe(true);
+        const text = events
+          .filter((event) => event.type === "text_delta")
+          .map((event) => (event.type === "text_delta" ? event.text : ""))
+          .join("");
+        expect(text).toBe("Hello");
+        const done = events.find((event) => event.type === "done");
+        expect(done?.type === "done" ? done.response : undefined).toEqual({
+          text: "Hello",
+          toolCalls: [{ id: "toolu_1", name: "echo", arguments: { text: "hi" } }],
+          stopReason: "tool_use",
+          usage: { inputTokens: 9, outputTokens: 7 },
+        });
+      },
+    );
+  });
+
   it("maps stop reasons and handles assistant text blocks", async () => {
     const responses = [
       { content: [{ type: "text", text: "done" }], stop_reason: "end_turn" },

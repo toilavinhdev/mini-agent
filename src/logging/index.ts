@@ -1,4 +1,7 @@
 // Giao diện logger dùng chung; V1 sẽ thay noopLogger bằng JSONL logger.
+import { createWriteStream, mkdirSync, type WriteStream } from "node:fs";
+import { dirname } from "node:path";
+
 export interface Logger {
   debug(message: string, meta?: unknown): void;
   info(message: string, meta?: unknown): void;
@@ -66,6 +69,60 @@ export function redactValue(value: unknown, env: NodeJS.ProcessEnv = process.env
     return result;
   }
   return value;
+}
+
+/** Bọc một logger để tự động che bí mật trong message và metadata trước khi ghi. */
+/** Logger ghi JSONL: mỗi dòng {ts, level, message, meta}, tự che bí mật trước khi ghi. */
+export class JsonlLogger implements Logger {
+  private readonly stream: WriteStream;
+  private readonly env: NodeJS.ProcessEnv;
+
+  /** Mở file log append (tự tạo thư mục cha). */
+  constructor(options: { filePath: string; env?: NodeJS.ProcessEnv }) {
+    this.env = options.env ?? process.env;
+    mkdirSync(dirname(options.filePath), { recursive: true });
+    this.stream = createWriteStream(options.filePath, { flags: "a", encoding: "utf8" });
+  }
+
+  /** Ghi một dòng JSON đã redaction. */
+  private writeLine(level: string, message: string, meta?: unknown): void {
+    const line: Record<string, unknown> = {
+      ts: new Date().toISOString(),
+      level,
+      message: redactSecrets(message, this.env),
+    };
+    if (meta !== undefined) {
+      line.meta = redactValue(meta, this.env);
+    }
+    this.stream.write(`${JSON.stringify(line)}\n`);
+  }
+
+  /** Log mức debug. */
+  debug(message: string, meta?: unknown): void {
+    this.writeLine("debug", message, meta);
+  }
+
+  /** Log mức info. */
+  info(message: string, meta?: unknown): void {
+    this.writeLine("info", message, meta);
+  }
+
+  /** Log mức warn. */
+  warn(message: string, meta?: unknown): void {
+    this.writeLine("warn", message, meta);
+  }
+
+  /** Log mức error. */
+  error(message: string, meta?: unknown): void {
+    this.writeLine("error", message, meta);
+  }
+
+  /** Đóng stream và chờ ghi hết dữ liệu xuống đĩa. */
+  close(): Promise<void> {
+    return new Promise<void>((resolve) => {
+      this.stream.end(() => resolve());
+    });
+  }
 }
 
 /** Bọc một logger để tự động che bí mật trong message và metadata trước khi ghi. */

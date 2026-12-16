@@ -1,0 +1,7 @@
+{
+  "id": "E4",
+  "prompt": "Implement clamp(value, min, max) in src/math.js so the existing tests pass, then run npm test.",
+  "expect": "pass",
+  "timeoutMs": 60000,
+  "verifyCommand": "npm test"
+}

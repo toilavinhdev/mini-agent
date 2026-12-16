@@ -7,6 +7,8 @@ export type { PermissionDecision, PermissionRule } from "../config/schema.js";
 
 export interface PermissionEngineOptions {
   workspaceRoot?: string;
+  /** Chế độ plan mode: chỉ cho phép tool read, chặn write/exec/network. */
+  readOnly?: boolean;
 }
 
 export interface PermissionRequest {
@@ -121,11 +123,23 @@ function ruleMatches(
 export class PermissionEngine {
   private readonly settings: PermissionSettings;
   private readonly workspaceRoot?: string;
+  private readOnly: boolean;
 
   /** Lưu settings và workspace root dùng khi so khớp path trong rule. */
   constructor(settings: PermissionSettings, options: PermissionEngineOptions = {}) {
     this.settings = settings;
     this.workspaceRoot = options.workspaceRoot;
+    this.readOnly = options.readOnly ?? false;
+  }
+
+  /** Bật/tắt plan mode (chỉ đọc, chờ người dùng duyệt rồi mới cho sửa). */
+  setReadOnly(readOnly: boolean): void {
+    this.readOnly = readOnly;
+  }
+
+  /** Đang ở plan mode hay không. */
+  get isReadOnly(): boolean {
+    return this.readOnly;
   }
 
   /**
@@ -133,6 +147,10 @@ export class PermissionEngine {
    * theo actionClass; có rule thì chọn rule specificity cao nhất (hòa chọn deny).
    */
   evaluate(call: ToolCall, tool: ToolDef): PermissionDecision {
+    // Plan mode chặn mọi hành động ngoài read, kể cả khi config cho phép.
+    if (this.readOnly && tool.actionClass !== "read") {
+      return "deny";
+    }
     // Lọc toàn bộ rule khớp trước để so độ cụ thể và thứ tự ưu tiên.
     const matching = this.settings.rules.filter((rule) =>
       ruleMatches(rule, call, tool, this.workspaceRoot),

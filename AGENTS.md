@@ -93,6 +93,8 @@ user; record new decisions there.
   - contract tests against a local mock HTTP server;
   - live smoke tests and eval runs are opt-in (`DEEPSEEK_API_KEY`, `--live`).
 - Keep fixtures deterministic and small; never commit `eval/results/` from live runs.
+- Eval commands: `npm run eval -- --fake` (CI-safe, FakeModelClient) and
+  `npm run eval -- --live` (requires `DEEPSEEK_API_KEY`).
 
 ## Config and limits
 

@@ -1,0 +1,7 @@
+{
+  "id": "E3",
+  "prompt": "The cart module fails to load after format.js was renamed. Fix the import mismatch and verify with npm test.",
+  "expect": "pass",
+  "timeoutMs": 60000,
+  "verifyCommand": "npm test"
+}

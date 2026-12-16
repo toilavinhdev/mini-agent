@@ -1,6 +1,8 @@
 import type { Logger } from "../logging/index.js";
 import { noopLogger, redactSecrets, redactValue } from "../logging/index.js";
 import type { ApprovalHandler, PermissionEngine, PermissionRequest } from "../permission/index.js";
+import { Workspace } from "../workspace/index.js";
+import type { CheckpointManager } from "../workspace/checkpoint.js";
 import type { ToolRegistry } from "./registry.js";
 import type { ToolCall, ToolCtx, ToolDef, ToolOutput, ToolResult } from "./types.js";
 
@@ -10,6 +12,7 @@ export interface ToolExecutorOptions {
   maxOutputBytes: number;
   permissionEngine: PermissionEngine;
   requestApproval?: ApprovalHandler;
+  checkpoint?: CheckpointManager;
   logger?: Logger;
 }
 
@@ -47,6 +50,7 @@ export class ToolExecutor {
   private readonly maxOutputBytes: number;
   private readonly permissionEngine: PermissionEngine;
   private readonly requestApproval?: ApprovalHandler;
+  private readonly checkpoint?: CheckpointManager;
   private readonly logger: Logger;
 
   /** Lưu registry, permission engine, callback duyệt và giới hạn output. */
@@ -56,6 +60,7 @@ export class ToolExecutor {
     this.maxOutputBytes = options.maxOutputBytes;
     this.permissionEngine = options.permissionEngine;
     this.requestApproval = options.requestApproval;
+    this.checkpoint = options.checkpoint;
     this.logger = options.logger ?? noopLogger;
   }
 
@@ -186,6 +191,22 @@ export class ToolExecutor {
         status: "cancelled",
         content: `Tool ${tool.name} cancelled before execution`,
       };
+    }
+
+    // Với tool ghi file: lưu snapshot gốc trước khi execute để có thể rollback theo turn.
+    if (this.checkpoint && tool.actionClass === "write") {
+      const rawPath =
+        typeof parsed.data === "object" && parsed.data !== null && "path" in parsed.data
+          ? (parsed.data as { path?: unknown }).path
+          : undefined;
+      if (typeof rawPath === "string") {
+        try {
+          const workspace = new Workspace({ root: this.workspaceRoot });
+          this.checkpoint.capture(workspace.resolvePath(rawPath));
+        } catch {
+          // Đường dẫn không hợp lệ sẽ do tool.execute báo lỗi; không chặn ở đây.
+        }
+      }
     }
 
     // Thực thi tool; lỗi thường trả status error, còn nếu đã abort thì coi là cancelled.

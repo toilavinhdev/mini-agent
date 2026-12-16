@@ -1,0 +1,7 @@
+{
+  "id": "E1",
+  "prompt": "Fix the syntax error in src/calc.js so the project builds. Verify with npm run build.",
+  "expect": "pass",
+  "timeoutMs": 60000,
+  "verifyCommand": "npm run build"
+}

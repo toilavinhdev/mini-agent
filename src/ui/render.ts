@@ -67,8 +67,26 @@ export function renderEvent(event: AgentEvent, output: NodeJS.WritableStream, co
     case "model_start":
       output.write(`${ansi(color, "36", `[model] step ${event.step}`)}\n`);
       break;
+    case "text_delta":
+      // Text stream được ghi trực tiếp khi tới; model_end sẽ không in lại.
+      output.write(event.text);
+      break;
+    case "model_retry":
+      output.write(
+        `${ansi(color, "33", `[retry ${event.attempt}]`)} step ${event.step} ${event.kind}: ${event.error} (wait ${event.delayMs}ms)\n`,
+      );
+      break;
+    case "context_compacted":
+      output.write(
+        `${ansi(color, "36", "[context]")} compacted tokens ${event.tokensBefore} -> ${event.tokensAfter} (dropped tools: ${event.droppedToolResults}, summarized: ${event.summarized})\n`,
+      );
+      break;
     case "model_end":
-      if (event.response.text.trim().length > 0) {
+      if (event.streamed) {
+        if (event.response.text.length > 0) {
+          output.write("\n");
+        }
+      } else if (event.response.text.trim().length > 0) {
         output.write(`${ansi(color, "1", "assistant>")} ${event.response.text}\n`);
       }
       break;

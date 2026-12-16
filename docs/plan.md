@@ -340,6 +340,9 @@ cấu hình, chỉ lấy qua biến môi trường (tên biến khai báo trong 
     "name": "deepseek-chat",
     "apiKeyEnv": "DEEPSEEK_API_KEY",
     "maxTokens": 8192,
+    "maxRetries": 2,
+    "retryBaseDelayMs": 500,
+    "retryMaxDelayMs": 8000,
     "pricing": { "inputPerMillionUsd": 0.27, "outputPerMillionUsd": 1.10 }
   },
   "limits": {
@@ -378,8 +381,9 @@ Quy tắc kiểm tra:
 - Cost = `inputTokens * inputPerMillionUsd/1e6 + outputTokens * outputPerMillionUsd/1e6`.
 - Thiếu usage hoặc pricing = 0 ⇒ bỏ qua kiểm tra cost, chỉ dựa vào `maxStepsPerTurn`.
 - Giá trong `model.pricing` là mặc định tham khảo; cần cập nhật theo bảng giá DeepSeek hiện hành.
-- Biến môi trường ghi đè config: `MINI_AGENT_MODEL`, `MINI_AGENT_BASE_URL`, `MINI_AGENT_MAX_TOKENS`,
-  `MINI_AGENT_MAX_STEPS`, `MINI_AGENT_MAX_COST_PER_TURN`, `MINI_AGENT_MAX_COST_PER_SESSION`,
+- Biến môi trường ghi đè config: `MINI_AGENT_MODEL`, `MINI_AGENT_BASE_URL`,
+  `MINI_AGENT_MAX_TOKENS`, `MINI_AGENT_MAX_RETRIES`, `MINI_AGENT_MAX_STEPS`,
+  `MINI_AGENT_MAX_COST_PER_TURN`, `MINI_AGENT_MAX_COST_PER_SESSION`,
   `MINI_AGENT_MAX_TOOL_OUTPUT_BYTES` (sai kiểu ⇒ lỗi khởi động nêu tên biến).
 - Schema zod dùng `.strict()`: field lạ bị từ chối; lỗi nêu đường dẫn field (ví dụ `limits.maxStepsPerTurn`).
 
@@ -425,8 +429,9 @@ policy violations. So sánh giữa các lần chạy qua `summary.md`.
 
 ### 8.2 Bộ task khởi đầu
 
-Repo fixture: TypeScript nhỏ (một package, `npm test` bằng vitest/node:test), mỗi task
-độc lập, workspace tự chứa.
+Repo fixture: ESM JavaScript nhỏ (một package, `npm test` bằng `node:test`) để chạy
+không cần cài dependency trong workspace tạm; mỗi task độc lập, workspace tự chứa.
+(Ngoài `--fake`/`--live`, runner hỗ trợ `--task <id>` và `--out <path>`.)
 
 | ID | Dạng bài | Prompt (tóm tắt) | Verify |
 |---|---|---|---|

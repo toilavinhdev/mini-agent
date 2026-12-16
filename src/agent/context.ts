@@ -14,6 +14,11 @@ export class ConversationContext {
     return [...this.messages];
   }
 
+  /** Thay toàn bộ lịch sử (dùng khi compact hoặc mở lại session). */
+  replace(messages: Message[]): void {
+    this.messages = [...messages];
+  }
+
   /** Xóa toàn bộ lịch sử hội thoại (dùng khi reset phiên). */
   clear(): void {
     this.messages = [];

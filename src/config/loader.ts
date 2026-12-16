@@ -87,7 +87,7 @@ function readJsonFile(filePath: string, required: boolean): JsonObject | undefin
   return parsed;
 }
 
-/** Đọc biến môi trường dạng số nguyên; rỗng/không có thì bỏ qua, sai thì báo lỗi nêu tên biến. */
+// Đọc biến môi trường dạng số nguyên; rỗng/không có thì bỏ qua, sai thì báo lỗi nêu tên biến.
 function parseIntegerEnv(env: NodeJS.ProcessEnv, name: string): number | undefined {
   const raw = env[name];
   if (raw === undefined || raw === "") {
@@ -124,6 +124,10 @@ function envOverrides(env: NodeJS.ProcessEnv): JsonObject {
   }
   if (env.MINI_AGENT_BASE_URL) {
     model.baseUrl = env.MINI_AGENT_BASE_URL;
+  }
+  const maxRetries = parseIntegerEnv(env, "MINI_AGENT_MAX_RETRIES");
+  if (maxRetries !== undefined) {
+    model.maxRetries = maxRetries;
   }
   const maxTokens = parseIntegerEnv(env, "MINI_AGENT_MAX_TOKENS");
   if (maxTokens !== undefined) {

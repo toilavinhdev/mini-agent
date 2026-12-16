@@ -8,7 +8,10 @@
     "pricing": {
       "inputPerMillionUsd": 0.27,
       "outputPerMillionUsd": 1.1
-    }
+    },
+    "maxRetries": 2,
+    "retryBaseDelayMs": 500,
+    "retryMaxDelayMs": 8000
   },
   "limits": {
     "maxStepsPerTurn": 25,

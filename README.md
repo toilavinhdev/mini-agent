@@ -4,7 +4,7 @@ A terminal coding agent that runs an LLM in a loop with controlled tools: read, 
 edit files, and execute shell commands with explicit permission. Built around the
 principles of bounded context, verifiable results, and safe-by-default actions.
 
-> **Status:** MVP (P0) implemented. V1/V2 items and live provider smoke tests are pending.
+> **Status:** MVP (P0) and V1 (P1) implemented. V2 items and live provider smoke tests are pending.
 
 ## Documentation
 
@@ -14,16 +14,26 @@ principles of bounded context, verifiable results, and safe-by-default actions.
 - [Default config](config/default.json) — model, limits, and permission defaults
 - [AGENTS.md](AGENTS.md) — instructions and conventions for coding agents
 
-## Features (MVP)
+## Features
 
 - **Agent loop** — multi-step loop with step/cost limits, repeated-action detection, cancellation
-- **Model** — Anthropic Messages API adapter pointed at DeepSeek; token and USD cost tracking
+- **Model** — Anthropic Messages API adapter pointed at DeepSeek, SSE streaming,
+  retry/backoff for transient errors, token and USD cost tracking
 - **Tools** — `read_file`, `list_dir`, `find_files`, `grep`, `write_file`, `edit_file`, `bash`
-  (timeout, process-group kill, stdout/stderr capture)
+  (timeout, process-group kill, stdout/stderr capture), `todo_write`
 - **Permissions** — `read: allow`, `write: ask`, `exec: ask`, `network: deny`
-  by default; rule-based overrides; paths confined to the workspace root
+  by default; rule-based overrides; read-only plan mode; paths confined to workspace root
 - **Approval prompts** — diff/content preview before write/edit, secret redaction
-- **CLI** — terminal REPL with tool activity, cost summary, Ctrl+C cancellation, `/help`, `/exit`
+- **Context** — token estimation, old tool-result cleanup, conversation summarization
+- **Sessions** — auto-saved JSONL sessions, open and branch from CLI
+- **Snapshots** — per-turn file checkpoints with `/rollback` (shell side effects excluded)
+- **Workspace awareness** — OS, git status, project instruction files (`AGENTS.md`, `CLAUDE.md`),
+  detected test/build/lint commands in system prompt
+- **Logging** — redacted JSONL event log for model, tool and permission activity
+- **CLI** — REPL with tool activity, cost summary, Ctrl+C cancellation, and commands:
+  `/help`, `/exit`, `/clear`, `/summarize`, `/model`, `/cost`, `/add`, `/todos`, `/plan`,
+  `/rollback`, `/save`, `/sessions`, `/open`, `/branch`
+- **Eval suite** — `npm run eval -- --fake|--live` with E1–E7 tasks and metrics
 
 ## Requirements
 
@@ -44,6 +54,20 @@ Or run from source in watch-free dev mode:
 ```sh
 npm run dev
 ```
+
+Useful REPL commands inside a session:
+
+| Command                                            | Purpose                                            |
+| -------------------------------------------------- | -------------------------------------------------- |
+| `/cost`                                            | Token usage, session cost, estimated context usage |
+| `/model [name]`                                    | Show or switch model name for subsequent turns     |
+| `/summarize`                                       | Compact context and summarize                      |
+| `/clear`                                           | Clear conversation context                         |
+| `/add <path>`                                      | Add a workspace file to context                    |
+| `/todos`                                           | Show current todo list                             |
+| `/plan [on\|off]`                                  | Toggle read-only plan mode                         |
+| `/rollback`                                        | Restore files changed in the last turn             |
+| `/save`, `/sessions`, `/open <id>`, `/branch [id]` | Session management                                 |
 
 The agent works in the current directory as its workspace root. Type a request at the
 `> ` prompt. Use `/help` for commands and `/exit` to quit. `Ctrl+C` cancels the current
@@ -107,6 +131,7 @@ Environment overrides:
 | `MINI_AGENT_MODEL`                 | `model.name`                  |
 | `MINI_AGENT_BASE_URL`              | `model.baseUrl`               |
 | `MINI_AGENT_MAX_TOKENS`            | `model.maxTokens`             |
+| `MINI_AGENT_MAX_RETRIES`           | `model.maxRetries`            |
 | `MINI_AGENT_MAX_STEPS`             | `limits.maxStepsPerTurn`      |
 | `MINI_AGENT_MAX_COST_PER_TURN`     | `limits.maxCostPerTurnUsd`    |
 | `MINI_AGENT_MAX_COST_PER_SESSION`  | `limits.maxCostPerSessionUsd` |
@@ -117,7 +142,11 @@ Secrets are never placed in config files; the API key is read from `DEEPSEEK_API
 match the provider portal.
 
 Defaults include: max 25 steps/turn, $0.10/turn, $1.00/session, 12 KB tool output,
-30s default / 120s max bash timeout.
+30s default / 120s max bash timeout, 2 retries with 500ms base / 8s max backoff.
+
+Runtime data is stored under `~/.mini-agent/`: `sessions/<id>.jsonl` for sessions and
+`logs/agent-<date>.jsonl` for redacted event logs. Session JSONL and logs never contain
+API keys; secret patterns in messages/metadata are redacted before writing.
 
 ## Development
 
@@ -128,27 +157,30 @@ npm test             # vitest, no API key required
 npm run lint         # eslint
 npm run format:check # prettier
 npm run dev          # run CLI from source with tsx
+npm run eval -- --fake   # run eval suite with FakeModelClient (no key)
+npm run eval -- --live   # run eval suite against DeepSeek (needs DEEPSEEK_API_KEY)
 ```
 
 Tests use `FakeModelClient` and a local mock HTTP server, so the default suite never calls
-a real provider.
+a real provider. Eval results are written to `eval/results/` (gitignored).
 
 ## Repository layout
 
 ```
 config/default.json     # editable default configuration
 docs/                   # spec, technical plan, work status
+eval/                   # eval runner, E1-E7 tasks, gitignored results
 examples/               # sample project config and demo project
 src/
-  agent/                # loop, context, events, usage/cost
-  model/                # provider-neutral types, fake client, Anthropic adapter
+  agent/                # loop, context/compaction, events, usage, session, todo, system prompt
+  model/                # provider-neutral types, fake client, Anthropic adapter, retry
   tools/                # registry, executor, file tools, bash, diff preview
-  permission/           # permission engine and rules
-  workspace/            # path confinement, ignore rules, glob matching
+  permission/           # permission engine, rules, read-only plan mode
+  workspace/            # path confinement, ignore rules, glob, checkpoint, project info
   config/               # zod schema and layered loader
-  logging/              # logger interface and secret redaction
+  logging/              # logger interface, secret redaction, JSONL logger
   ui/                   # REPL, event renderer, CLI wiring
-test/
+ test/
   unit/ integration/
 ```
 

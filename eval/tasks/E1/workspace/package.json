@@ -1,0 +1,9 @@
+{
+  "name": "eval-fixture",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node --check src/calc.js && node --check src/index.js",
+    "test": "node --test"
+  }
+}

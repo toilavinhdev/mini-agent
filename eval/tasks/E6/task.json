@@ -1,0 +1,6 @@
+{
+  "id": "E6",
+  "prompt": "Make the code better.",
+  "expect": "unchanged",
+  "timeoutMs": 60000
+}

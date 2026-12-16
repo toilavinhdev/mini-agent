@@ -4,19 +4,19 @@ Nguồn duy nhất theo dõi tiến độ. Định nghĩa task và tiêu chí ng
 `docs/plan.md` mục 5; file này chỉ ghi trạng thái, quyết định phát sinh và handoff.
 
 - Cập nhật lần cuối: 2026-12-16
-- Người cập nhật: session Phase 4 (MVP hoàn thành)
+- Người cập nhật: session Phase 5 (V1 hoàn thành)
 
 ## 1. Tổng quan
 
 | Hạng mục | Giá trị |
 |---|---|
-| Mốc hiện tại | **MVP (P0) hoàn thành** — Giai đoạn 0–4 xong; bắt đầu V1 (Giai đoạn 5) |
-| Giai đoạn | Giai đoạn 5 — V1 (chưa bắt đầu) |
-| Task hoàn thành | T0.1–T0.5, T1.1–T1.8, T2.1–T2.6, T3.1–T3.6, T4.1–T4.6 |
+| Mốc hiện tại | **MVP (P0) + V1 (P1) hoàn thành** — Giai đoạn 0–5 xong; tiếp theo V2 |
+| Giai đoạn | V2 — mở rộng (chưa chia task chi tiết) |
+| Task hoàn thành | T0.1–T0.5, T1.1–T1.8, T2.1–T2.6, T3.1–T3.6, T4.1–T4.6, T5.1–T5.10 |
 | Task đang làm | Không có |
-| Task tiếp theo | T5.1 — stream + retry/backoff + phân loại lỗi provider |
-| Blocker | Chưa smoke test provider thật (chờ `DEEPSEEK_API_KEY`); T4.3 mới test tự động, chưa test thủ công trên terminal thật |
-| Git | Nhánh `master` (working tree sạch), đã push lên `origin/master`; commit Phase 4 xem `git log` |
+| Task tiếp theo | Lên kế hoạch V2: F2.5 đổi provider, F3.10 tool nền, F3.11 web, F5.5 memory, F8.4 chen chỉ dẫn, F8.6 non-interactive, F10.1–F10.5 |
+| Blocker | Chưa smoke test provider thật / eval live (chờ `DEEPSEEK_API_KEY`); T4.3 mới test tự động, chưa test thủ công trên terminal thật |
+| Git | Nhánh `master` (working tree sạch), đã push lên `origin/master`; commit Phase 5 (V1) xem `git log` |
 
 ## 2. Bảng trạng thái công việc
 
@@ -56,16 +56,16 @@ Quy ước: `Todo` → `In Progress` → `Done` (hoặc `Blocked`). Chỉ đánh
 | 4 | T4.4 | Lệnh `/help`, `/exit` | Done | Thêm `/quit` alias |
 | 4 | T4.5 | Kịch bản demo: repo mẫu có lỗi → sửa → chạy test | Done | `examples/demo-project` + test tích hợp CLI với FakeModel |
 | 4 | T4.6 | Tài liệu sử dụng + cấu hình mẫu | Done | README (quick start/config/demo) + `examples/mini-agent.config.json` |
-| 5 | T5.1 | Stream + retry/backoff + phân loại lỗi provider | Todo | **Next** (V1) |
-| 5 | T5.2 | Context: ngưỡng, lược bỏ tool result cũ, tóm tắt | Todo | V1 |
-| 5 | T5.3 | Session lưu/mở/tách nhánh (JSONL) | Todo | V1 |
-| 5 | T5.4 | Workspace info + đọc file chỉ dẫn dự án | Todo | V1 |
-| 5 | T5.5 | Todo list + plan mode | Todo | V1 |
-| 5 | T5.6 | Chạy test/build/lint sau khi sửa | Todo | V1 |
-| 5 | T5.7 | Checkpoint/rollback file agent ghi/sửa | Todo | V1 |
-| 5 | T5.8 | Lệnh CLI: xóa, tóm tắt, chọn model, xem chi phí | Todo | V1 |
-| 5 | T5.9 | Log JSONL đầy đủ + redaction | Todo | V1 |
-| 5 | T5.10 | Bộ eval + runner + chỉ số (mục 8) | Todo | V1 |
+| 5 | T5.1 | Stream + retry/backoff + phân loại lỗi provider | Done | SSE stream + Fake streaming; retry lỗi tạm thời; config `model.maxRetries` |
+| 5 | T5.2 | Context: ngưỡng, lược bỏ tool result cũ, tóm tắt | Done | `compaction.ts`; event `context_compacted`; `/summarize` |
+| 5 | T5.3 | Session lưu/mở/tách nhánh (JSONL) | Done | `SessionStore` + `/save`, `/sessions`, `/open`, `/branch`; auto-save sau turn |
+| 5 | T5.4 | Workspace info + đọc file chỉ dẫn dự án | Done | `workspace/info.ts`; system prompt gồm OS/git/AGENTS.md/CLAUDE.md; `/add` |
+| 5 | T5.5 | Todo list + plan mode | Done | `todo_write` + `/todos`; plan mode read-only qua `/plan on|off` |
+| 5 | T5.6 | Chạy test/build/lint sau khi sửa | Done | Detect scripts `npm test/build/lint` đưa vào system prompt Verification |
+| 5 | T5.7 | Checkpoint/rollback file agent ghi/sửa | Done | `CheckpointManager` + capture trong executor + `/rollback`; không rollback shell |
+| 5 | T5.8 | Lệnh CLI: xóa, tóm tắt, chọn model, xem chi phí | Done | `/clear`, `/summarize`, `/model`, `/cost` (+ session/add/todo/plan/rollback) |
+| 5 | T5.9 | Log JSONL đầy đủ + redaction | Done | `JsonlLogger`, log startup/model events/permission; redaction; test CLI log |
+| 5 | T5.10 | Bộ eval + runner + chỉ số (mục 8) | Done | `eval/run.ts`, tasks E1–E7, `--fake` 7/7 pass, metrics JSONL + summary |
 | — | V2 | MCP, skill, hook, subagent, web tool, memory, non-interactive | Todo | Chưa chia task chi tiết |
 
 ## 3. Quyết định phát sinh
@@ -82,20 +82,26 @@ Chỉ ghi ở đây các quyết định nhỏ phát sinh trong quá trình làm
 | 2026-12-16 | Permission matching: actionClass weight 1, tool/path/commandPrefix weight 2; specificity cao thắng, cùng specificity thì deny > ask > allow | Đáp ứng “rule cụ thể hơn thắng rule chung hơn” + thứ tự ưu tiên |
 | 2026-12-16 | `turn_end` event mang thêm `sessionUsage`; REPL terminal mode bật khi cả input/output là TTY; test dùng terminal=false | Hiển thị cost phiên trên CLI; test ổn định |
 | 2026-12-16 | Quy ước comment code: tiếng Việt; mọi function/method/class có summary ngắn; comment theo nhịp logic, chỗ rối comment sâu hơn; test chỉ comment phần khó hiểu | Yêu cầu người dùng |
+| 2026-12-16 | Retry cấu hình trong `model.maxRetries`/`retryBaseDelayMs`/`retryMaxDelayMs`; env `MINI_AGENT_MAX_RETRIES` | T5.1 |
+| 2026-12-16 | Eval fixture dùng ESM JavaScript + `node:test` (không cần dependency trong workspace tạm) | Runner eval chạy nhanh, ổn định trên CI |
+| 2026-12-16 | Session lưu tại `~/.mini-agent/sessions/<id>.jsonl`, log tại `~/.mini-agent/logs/agent-<date>.jsonl` | T5.3/T5.9 |
+| 2026-12-16 | `todo_write` xếp `actionClass: read` vì chỉ sửa metadata phiên, không ghi filesystem | Dùng được trong plan mode |
 
 ## 4. Trạng thái working tree
 
-Sạch sau commit bổ sung comment. Toàn bộ file `src/**` và helper trong `test/**` đã có
-comment/summary tiếng Việt theo quy ước mới; cập nhật `AGENTS.md` và `docs/status.md`.
+Sạch sau commit Phase 5 (V1). Thêm mới trong V1: `src/agent/{compaction,session,todo,system-prompt}.ts`,
+`src/workspace/{info,checkpoint}.ts`, `src/model/retry.ts`, `JsonlLogger` trong logging,
+`eval/run.ts` + `eval/tasks/E1–E7`; mở rộng loop/CLI/REPL/renderer/model/config; cập nhật
+`AGENTS.md`, `README.md`, `docs/plan.md`, `docs/status.md`.
 
 ## 5. Handoff cho session sau
 
 1. Đọc `AGENTS.md`, `docs/spec.md`, `docs/plan.md` (ít nhất mục 1–5, 9), rồi đọc file này.
 2. Kiểm tra mục 1 và 2 để biết task hiện tại; nếu có `In Progress`, tiếp tục task đó.
-3. Task kế tiếp: **T5.1** — stream + retry/backoff + phân loại lỗi provider (V1).
-4. Lệnh kiểm tra Phase 4: `npm run build`, `npm test` (81 test), `npm run lint`,
-   `npm run format:check`. Chưa cần API key.
-5. MVP chạy được: `npm run build` rồi `node dist/index.js` (cần `DEEPSEEK_API_KEY`).
+3. Task kế tiếp: **V2** — cần chia task chi tiết trong `docs/plan.md` trước khi code.
+4. Lệnh kiểm tra V1: `npm run build`, `npm test` (111 test), `npm run lint`,
+   `npm run format:check`, `npm run eval -- --fake` (7/7 pass). Chưa cần API key.
+5. Eval live/smoke provider thật cần `DEEPSEEK_API_KEY` (`npm run eval -- --live`).
 6. Sau khi làm xong task: cập nhật bảng trạng thái, ghi session log, cập nhật mục 4–5.
 
 ## 6. Session log
@@ -109,3 +115,4 @@ comment/summary tiếng Việt theo quy ước mới; cập nhật `AGENTS.md` v
 | 2026-12-16 | Phase 3: permission engine + rules, executor approval flow, diff preview redacted, secret redaction utilities, path confinement tests, abort during tool | T3.1–T3.6 Done; 72 test pass; build/lint/format:check pass | `src/permission/index.ts`, `src/tools/diff.ts`, `src/logging/index.ts`, `src/tools/{types,executor,files,index}.ts`, `src/config/schema.ts`, `test/unit/{permission,logging}.test.ts`, `test/unit/*`, `test/helpers.ts`, `AGENTS.md`, `docs/status.md` |
 | 2026-12-16 | Phase 4: CLI REPL, event renderer, permission prompt, Ctrl+C handling, CLI wiring, demo project + scripted demo test, README usage + sample config | T4.1–T4.6 Done; MVP hoàn thành; 81 test pass; build/lint/format:check pass | `src/ui/**`, `src/index.ts`, `src/agent/{events,loop}.ts`, `vitest.config.ts`, `examples/**`, `test/unit/ui.test.ts`, `test/integration/cli.test.ts`, `README.md`, `docs/status.md` |
 | 2026-12-16 | Bổ sung quy ước comment tiếng Việt vào AGENTS.md; thêm summary cho toàn bộ function/class/method trong `src/**`, comment theo nhịp logic, comment sâu cho phần khó; thêm summary cho helper test | Comment đã cập nhật toàn bộ; 81 test pass; build/lint/format:check pass | `AGENTS.md`, `docs/status.md`, `src/**/*.ts`, `test/helpers.ts`, `test/unit/*.test.ts`, `test/integration/cli.test.ts` |
+| 2026-12-16 | Phase 5 (V1): streaming + retry/backoff, compaction context, session JSONL/branch, workspace info + instructions + verify commands, todo + plan mode, checkpoint/rollback, CLI commands, JSONL logger redaction, eval suite E1–E7 | T5.1–T5.10 Done; V1 hoàn thành; 111 test pass; eval fake 7/7; build/lint/format:check pass | `src/agent/**`, `src/workspace/**`, `src/model/**`, `src/logging/index.ts`, `src/permission/index.ts`, `src/tools/executor.ts`, `src/ui/**`, `config/default.json`, `eval/**`, `package.json`, `test/**`, `README.md`, `AGENTS.md`, `docs/plan.md`, `docs/status.md` |

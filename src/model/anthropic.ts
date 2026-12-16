@@ -4,6 +4,7 @@ import {
   ModelError,
   type Message,
   type ModelClient,
+  type ModelEvent,
   type ModelRequest,
   type ModelResponse,
   type ModelStopReason,
@@ -209,18 +210,14 @@ export class AnthropicModelClient implements ModelClient {
     this.fetchImpl = options.fetchImpl ?? fetch;
   }
 
-  /**
-   * Gửi request dạng Anthropic Messages và chuẩn hóa response/lỗi.
-   * Gửi cả `x-api-key` và `Authorization: Bearer` để tương thích Anthropic và DeepSeek.
-   */
-  async complete(req: ModelRequest, signal?: AbortSignal): Promise<ModelResponse> {
+  /** Dựng body request Anthropic từ ModelRequest; bật `stream` khi cần SSE. */
+  private buildBody(req: ModelRequest, stream: boolean): Record<string, unknown> {
     // Gộp system prompt chính và các message system (nếu có) vào field `system`.
     const systemMessages = req.messages
       .filter((message) => message.role === "system")
       .map((message) => message.content);
     const system = [req.system, ...systemMessages].filter(Boolean).join("\n\n");
-
-    const body = {
+    return {
       model: req.model || this.model,
       max_tokens: req.maxTokens ?? this.maxTokens,
       ...(system ? { system } : {}),
@@ -230,8 +227,17 @@ export class AnthropicModelClient implements ModelClient {
         description: tool.description,
         input_schema: tool.inputSchema,
       })),
+      ...(stream ? { stream: true } : {}),
     };
+  }
 
+  /** Gửi HTTP request tới `/v1/messages` và đổi lỗi HTTP/mạng thành ModelError. */
+  private async sendRequest(
+    req: ModelRequest,
+    signal: AbortSignal | undefined,
+    stream: boolean,
+  ): Promise<Response> {
+    const body = this.buildBody(req, stream);
     let response: Response;
     try {
       // Nhờ fetch: lỗi mạng/abort được bọc thành ModelError kind network.
@@ -250,7 +256,6 @@ export class AnthropicModelClient implements ModelClient {
       const message = error instanceof Error ? error.message : String(error);
       throw new ModelError("network", `Provider request failed: ${message}`, { cause: error });
     }
-
     // Đọc body lỗi có giới hạn để tránh log quá dài, sau đó map sang ModelError.
     if (!response.ok) {
       let bodyText: string;
@@ -265,7 +270,15 @@ export class AnthropicModelClient implements ModelClient {
         status: response.status,
       });
     }
+    return response;
+  }
 
+  /**
+   * Gửi request dạng Anthropic Messages (không stream) và chuẩn hóa response/lỗi.
+   * Gửi cả `x-api-key` và `Authorization: Bearer` để tương thích Anthropic và DeepSeek.
+   */
+  async complete(req: ModelRequest, signal?: AbortSignal): Promise<ModelResponse> {
+    const response = await this.sendRequest(req, signal, false);
     let payload: unknown;
     try {
       payload = await response.json();
@@ -273,8 +286,157 @@ export class AnthropicModelClient implements ModelClient {
       const message = error instanceof Error ? error.message : String(error);
       throw new ModelError("unknown", `Invalid JSON from provider: ${message}`, { cause: error });
     }
-
     return parseResponse(payload);
+  }
+
+  /**
+   * Stream SSE của Anthropic: ghép text_delta và tool_use input_json_delta,
+   * theo dõi usage/stop_reason, cuối cùng phát một event `done`.
+   */
+  async *stream(req: ModelRequest, signal?: AbortSignal): AsyncGenerator<ModelEvent> {
+    const response = await this.sendRequest(req, signal, true);
+    if (!response.body) {
+      throw new ModelError("unknown", "Provider returned an empty stream body");
+    }
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let text = "";
+    let inputTokens = 0;
+    let outputTokens = 0;
+    let stopReason: ModelStopReason = "end";
+    const toolBlocks = new Map<
+      number,
+      { id: string; name: string; json: string; initial?: unknown }
+    >();
+    const toolCalls: ToolCall[] = [];
+
+    /** Xử lý một dòng `data:` của SSE; trả text delta cần yield (nếu có). */
+    const handleData = (raw: string): string | undefined => {
+      if (raw === "[DONE]") {
+        return undefined;
+      }
+      let event: unknown;
+      try {
+        event = JSON.parse(raw);
+      } catch {
+        return undefined;
+      }
+      if (!isRecord(event)) {
+        return undefined;
+      }
+      const type = event.type;
+      if (type === "message_start" && isRecord(event.message)) {
+        const usage = isRecord(event.message.usage) ? event.message.usage : undefined;
+        if (usage && typeof usage.input_tokens === "number") {
+          inputTokens = usage.input_tokens;
+        }
+        if (usage && typeof usage.output_tokens === "number") {
+          outputTokens = usage.output_tokens;
+        }
+        return undefined;
+      }
+      if (type === "content_block_start" && typeof event.index === "number") {
+        const block = isRecord(event.content_block) ? event.content_block : undefined;
+        if (
+          block &&
+          block.type === "tool_use" &&
+          typeof block.id === "string" &&
+          typeof block.name === "string"
+        ) {
+          toolBlocks.set(event.index, {
+            id: block.id,
+            name: block.name,
+            json: "",
+            initial: block.input,
+          });
+        }
+        return undefined;
+      }
+      if (type === "content_block_delta" && typeof event.index === "number") {
+        const delta = isRecord(event.delta) ? event.delta : undefined;
+        if (delta?.type === "text_delta" && typeof delta.text === "string") {
+          text += delta.text;
+          return delta.text;
+        }
+        if (delta?.type === "input_json_delta" && typeof delta.partial_json === "string") {
+          const toolBlock = toolBlocks.get(event.index);
+          if (toolBlock) {
+            toolBlock.json += delta.partial_json;
+          }
+        }
+        return undefined;
+      }
+      if (type === "content_block_stop" && typeof event.index === "number") {
+        const toolBlock = toolBlocks.get(event.index);
+        if (toolBlock) {
+          let args: unknown = toolBlock.initial ?? {};
+          if (toolBlock.json.length > 0) {
+            try {
+              args = JSON.parse(toolBlock.json);
+            } catch {
+              args = toolBlock.initial ?? {};
+            }
+          }
+          toolCalls.push({ id: toolBlock.id, name: toolBlock.name, arguments: args });
+          toolBlocks.delete(event.index);
+        }
+        return undefined;
+      }
+      if (type === "message_delta") {
+        const delta = isRecord(event.delta) ? event.delta : undefined;
+        if (delta?.stop_reason !== undefined) {
+          stopReason = mapStopReason(delta.stop_reason);
+        }
+        if (isRecord(event.usage) && typeof event.usage.output_tokens === "number") {
+          outputTokens = event.usage.output_tokens;
+        }
+        return undefined;
+      }
+      if (type === "error") {
+        const err = isRecord(event.error) ? event.error : undefined;
+        const message = typeof err?.message === "string" ? err.message : "Provider stream error";
+        const errorType = typeof err?.type === "string" ? err.type : "";
+        const kind: ModelError["kind"] = errorType.includes("overloaded")
+          ? "overloaded"
+          : errorType.includes("rate_limit")
+            ? "rate_limit"
+            : errorType.includes("authentication")
+              ? "auth"
+              : "unknown";
+        throw new ModelError(kind, message);
+      }
+      return undefined;
+    };
+
+    // Đọc stream theo từng line; mỗi event SSE nằm trên một dòng `data: ...`.
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) {
+        break;
+      }
+      buffer += decoder.decode(value, { stream: true });
+      let newlineIndex = buffer.indexOf("\n");
+      while (newlineIndex !== -1) {
+        const line = buffer.slice(0, newlineIndex).replace(/\r$/, "");
+        buffer = buffer.slice(newlineIndex + 1);
+        if (line.startsWith("data:")) {
+          const delta = handleData(line.slice(5).trim());
+          if (delta !== undefined) {
+            yield { type: "text_delta", text: delta };
+          }
+        }
+        newlineIndex = buffer.indexOf("\n");
+      }
+    }
+
+    if (toolCalls.length > 0 && stopReason === "end") {
+      stopReason = "tool_use";
+    }
+    yield {
+      type: "done",
+      response: { text, toolCalls, stopReason, usage: { inputTokens, outputTokens } },
+    };
   }
 }
 

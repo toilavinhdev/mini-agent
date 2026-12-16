@@ -1,0 +1,7 @@
+{
+  "id": "E5",
+  "prompt": "Users report that parseMode('  Fast ') returns uppercase instead of lowercase. Search the codebase, fix the root cause, and verify with npm test.",
+  "expect": "pass",
+  "timeoutMs": 60000,
+  "verifyCommand": "npm test"
+}

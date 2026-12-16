@@ -1,0 +1,7 @@
+{
+  "id": "E2",
+  "prompt": "The test for total() is failing. Find and fix the bug, then run npm test.",
+  "expect": "pass",
+  "timeoutMs": 60000,
+  "verifyCommand": "npm test"
+}

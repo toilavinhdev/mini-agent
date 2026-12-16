@@ -29,8 +29,14 @@ export type ModelResponse = {
   usage: TokenUsage;
 };
 
+// Sự kiện stream từ provider: delta text và response hoàn chỉnh khi kết thúc.
+export type ModelEvent =
+  { type: "text_delta"; text: string } | { type: "done"; response: ModelResponse };
+
 export interface ModelClient {
   complete(req: ModelRequest, signal?: AbortSignal): Promise<ModelResponse>;
+  /** Bản stream (tùy chọn): provider có thể phát text_delta rồi done. */
+  stream?(req: ModelRequest, signal?: AbortSignal): AsyncIterable<ModelEvent>;
 }
 
 export type ModelErrorKind =

@@ -3,19 +3,20 @@ import type { TurnResult } from "../agent/loop.js";
 import type { ApprovalDecision, PermissionRequest } from "../permission/index.js";
 import { formatPermissionPrompt } from "./render.js";
 
+// Lệnh mở rộng cho REPL (vd /clear, /cost...), do CLI đăng ký.
+export interface ReplCommand {
+  name: string;
+  description: string;
+  run(args: string): Promise<void> | void;
+}
+
 export interface ReplOptions {
   input: NodeJS.ReadableStream;
   output: NodeJS.WritableStream;
   runTurn: (input: string, signal: AbortSignal) => Promise<TurnResult>;
   terminal?: boolean;
+  commands?: ReplCommand[];
 }
-
-const HELP_TEXT = [
-  "Commands:",
-  "  /help   Show this help",
-  "  /exit   Exit the agent",
-  "  Ctrl+C  Cancel the current turn; press twice when idle to exit",
-].join("\n");
 
 /**
  * REPL terminal: nhận input, chạy turn qua callback, xử lý lệnh /help /exit,
@@ -25,6 +26,7 @@ export class Repl {
   private readonly rl: Interface;
   private readonly output: NodeJS.WritableStream;
   private readonly runTurn: (input: string, signal: AbortSignal) => Promise<TurnResult>;
+  private readonly commands: ReplCommand[];
   private busy = false;
   private closed = false;
   private idleInterrupts = 0;
@@ -36,6 +38,7 @@ export class Repl {
   constructor(options: ReplOptions) {
     this.output = options.output;
     this.runTurn = options.runTurn;
+    this.commands = options.commands ?? [];
     this.rl = createInterface({
       input: options.input,
       output: options.output,
@@ -126,30 +129,55 @@ export class Repl {
     }
 
     if (line.startsWith("/")) {
-      this.handleCommand(line);
+      await this.handleCommand(line);
       return;
     }
 
     await this.executeTurn(line);
   }
 
-  /** Xử lý các lệnh bắt đầu bằng `/`: /help, /exit (hoặc /quit). */
-  private handleCommand(line: string): void {
-    const command = line.split(/\s+/)[0]?.toLowerCase() ?? "";
-    switch (command) {
+  /** Dựng text help từ lệnh builtin và các lệnh mở rộng. */
+  private helpText(): string {
+    const lines = ["Commands:"];
+    lines.push("  /help   Show this help");
+    lines.push("  /exit   Exit the agent");
+    for (const command of this.commands) {
+      lines.push(`  /${command.name.padEnd(9)}${command.description}`);
+    }
+    lines.push("  Ctrl+C  Cancel the current turn; press twice when idle to exit");
+    return lines.join("\n");
+  }
+
+  /** Xử lý các lệnh bắt đầu bằng `/`: builtin và lệnh mở rộng do CLI cung cấp. */
+  private async handleCommand(line: string): Promise<void> {
+    const trimmed = line.trim();
+    const rawCommand = trimmed.split(/\s+/)[0]?.toLowerCase() ?? "";
+    const args = trimmed.slice(rawCommand.length).trim();
+    switch (rawCommand) {
       case "/help":
-        this.write(`${HELP_TEXT}\n`);
+        this.write(`${this.helpText()}\n`);
         this.prompt();
-        break;
+        return;
       case "/exit":
       case "/quit":
         this.close();
-        break;
+        return;
       default:
-        this.write(`Unknown command: ${command}. Type /help for commands.\n`);
-        this.prompt();
         break;
     }
+    const name = rawCommand.startsWith("/") ? rawCommand.slice(1) : rawCommand;
+    const command = this.commands.find((entry) => entry.name === name);
+    if (!command) {
+      this.write(`Unknown command: ${rawCommand}. Type /help for commands.\n`);
+      this.prompt();
+      return;
+    }
+    try {
+      await command.run(args);
+    } catch (error) {
+      this.write(`\n[error] ${error instanceof Error ? error.message : String(error)}\n`);
+    }
+    this.prompt();
   }
 
   /**

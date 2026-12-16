@@ -1,0 +1,30 @@
+[
+  {
+    "text": "",
+    "toolCalls": [
+      {
+        "id": "c1",
+        "name": "edit_file",
+        "arguments": {
+          "path": "src/modules/e.js",
+          "oldText": "return value.trim().toUpperCase();",
+          "newText": "return value.trim().toLowerCase();"
+        }
+      }
+    ],
+    "stopReason": "tool_use",
+    "usage": {
+      "inputTokens": 100,
+      "outputTokens": 20
+    }
+  },
+  {
+    "text": "Fixed normalizeToken in src/modules/e.js and verified with npm test.",
+    "toolCalls": [],
+    "stopReason": "end",
+    "usage": {
+      "inputTokens": 100,
+      "outputTokens": 20
+    }
+  }
+]

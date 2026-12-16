@@ -330,6 +330,66 @@ describe("TuiApp", () => {
     expect(input.setRawMode).toHaveBeenCalledWith(false);
   });
 
+  it("shows slash-command suggestions, navigates with arrows and completes with Tab", async () => {
+    const input = new FakeInput();
+    const output = new FakeOutput();
+    const costRun = vi.fn();
+    const clearRun = vi.fn();
+    const app = new TuiApp({
+      input,
+      output,
+      width: 80,
+      height: 16,
+      color: false,
+      getHeader: () => header,
+      commands: [
+        { name: "cost", description: "Show cost", run: costRun },
+        { name: "clear", description: "Clear context", run: clearRun },
+      ],
+      runTurn: async () => makeTurnResult(),
+    });
+    const started = app.start();
+
+    typeText(app, "/");
+    let text = app.getScreenLines().join("\n");
+    expect(text).toContain("> /help");
+    expect(text).toContain("/cost");
+    expect(text).toContain("/clear");
+
+    app.handleKey(undefined, { name: "down" });
+    text = app.getScreenLines().join("\n");
+    expect(text).toContain("> /exit");
+
+    app.handleKey(undefined, { name: "down" });
+    text = app.getScreenLines().join("\n");
+    expect(text).toContain("> /cost");
+
+    app.handleKey(undefined, { name: "tab" });
+    expect(app.getScreenLines()[15]).toContain("> /cost");
+    // Xóa phần đã complete để test lọc theo prefix.
+    for (let index = 0; index < 6; index += 1) {
+      app.handleKey(undefined, { name: "backspace" });
+    }
+
+    // Lọc theo prefix và Enter chạy lệnh đang chọn.
+    typeText(app, "/cl");
+    await waitUntil(() => app.getScreenLines().join("\n").includes("> /clear"));
+    app.handleKey(undefined, { name: "return" });
+    await waitUntil(() => clearRun.mock.calls.length === 1);
+    expect(costRun).not.toHaveBeenCalled();
+
+    // Esc ẩn gợi ý.
+    typeText(app, "/");
+    expect(app.getScreenLines().join("\n")).toContain("/help");
+    app.handleKey(undefined, { name: "escape" });
+    expect(app.getScreenLines().join("\n")).not.toContain("> /help");
+    app.handleKey(undefined, { name: "backspace" });
+
+    typeText(app, "/exit");
+    app.handleKey(undefined, { name: "return" });
+    await started;
+  });
+
   it("adapts when output dimensions change", () => {
     const input = new FakeInput();
     const output = new FakeOutput();

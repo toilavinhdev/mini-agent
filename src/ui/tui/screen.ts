@@ -20,6 +20,17 @@ export interface TuiApprovalState {
   preview?: string;
 }
 
+// Gợi ý lệnh `/...` hiển thị phía trên dòng input.
+export interface TuiCommandSuggestion {
+  name: string;
+  description: string;
+}
+
+export interface TuiSuggestionsState {
+  items: TuiCommandSuggestion[];
+  selectedIndex: number;
+}
+
 export interface TuiInputState {
   value: string;
   /** Vị trí con trỏ tính theo code point (khớp Array.from). */
@@ -34,6 +45,7 @@ export interface TuiScreenState {
   status: TuiStatusState;
   input: TuiInputState;
   approval?: TuiApprovalState | null;
+  suggestions?: TuiSuggestionsState | null;
   scrollOffset?: number;
   spinnerFrame?: string;
   color?: boolean;
@@ -224,6 +236,40 @@ function buildApprovalLines(
   ];
 }
 
+/**
+ * Dựng panel gợi ý lệnh `/...`: cửa sổ quanh item đang chọn, tối đa maxLines,
+ * marker `>` cho item được chọn và mô tả ngắn bên cạnh.
+ */
+function buildSuggestionLines(
+  suggestions: TuiSuggestionsState,
+  width: number,
+  maxLines: number,
+  color: boolean,
+): string[] {
+  const items = suggestions.items;
+  if (items.length === 0 || maxLines <= 0) {
+    return [];
+  }
+  const selected = Math.max(0, Math.min(suggestions.selectedIndex, items.length - 1));
+  const visibleCount = Math.min(maxLines, items.length);
+  const windowStart = Math.max(
+    0,
+    Math.min(selected - Math.floor(visibleCount / 2), items.length - visibleCount),
+  );
+  const lines: string[] = [];
+  for (let index = windowStart; index < windowStart + visibleCount; index += 1) {
+    const item = items[index];
+    if (!item) {
+      continue;
+    }
+    const marker = index === selected ? "> " : "  ";
+    const label = `/${item.name}`.padEnd(12);
+    const plain = fitLine(`${marker}${label} ${item.description}`, width);
+    lines.push(index === selected ? colorize(plain, "7;36", color) : plain);
+  }
+  return lines;
+}
+
 /** Dựng dòng input có cửa sổ cuộn ngang quanh con trỏ; trả dòng đã pad và cột con trỏ. */
 function buildInputLine(
   input: TuiInputState,
@@ -271,7 +317,19 @@ export function buildScreen(state: TuiScreenState): BuiltScreen {
   const approvalLines = state.approval
     ? buildApprovalLines(state.approval, width, maxApprovalLines, color)
     : [];
-  const viewportHeight = Math.max(1, height - 2 - approvalLines.length - 1 - 1);
+  // Gợi ý lệnh và approval không xuất hiện cùng lúc; ưu tiên approval nếu có.
+  const maxSuggestionLines = Math.max(
+    1,
+    Math.min(6, height - 2 - approvalLines.length - 1 - 1 - 1),
+  );
+  const suggestionLines =
+    !state.approval && state.suggestions && state.suggestions.items.length > 0
+      ? buildSuggestionLines(state.suggestions, width, maxSuggestionLines, color)
+      : [];
+  const viewportHeight = Math.max(
+    1,
+    height - 2 - approvalLines.length - suggestionLines.length - 1 - 1,
+  );
 
   // Wrap toàn bộ log và lấy cửa sổ hiển thị theo scrollOffset (0 = follow tail).
   const wrapped = state.outputLines.flatMap((line) => wrapLine(line, width));
@@ -307,6 +365,7 @@ export function buildScreen(state: TuiScreenState): BuiltScreen {
     separator,
     ...viewportLines,
     ...approvalLines,
+    ...suggestionLines,
     statusLine,
     inputBuilt.line,
   ];

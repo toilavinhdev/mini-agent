@@ -32,7 +32,8 @@ principles of bounded context, verifiable results, and safe-by-default actions.
 - **Logging** — redacted JSONL event log for model, tool and permission activity
 - **Terminal UI (default)** — full-screen ANSI TUI with header/status, scrollable viewport,
   streaming text, minimal markdown rendering (headings, lists, code blocks, tables, links,
-  inline formatting), approval panel, raw key input, Ctrl+C cancellation, and commands:
+  inline formatting), approval panel, slash-command suggestions, raw key input, Ctrl+C
+  cancellation, and commands:
   `/help`, `/exit`, `/clear`, `/summarize`, `/model`, `/cost`, `/add`, `/todos`, `/plan`,
   `/rollback`, `/save`, `/sessions`, `/open`, `/branch`
 - **Eval suite** — `npm run eval -- --fake|--live` with E1–E7 tasks and metrics
@@ -74,6 +75,8 @@ TUI layout: header (model, plan mode, cost, context, git, workspace), scrollable
 conversation viewport, approval panel with diff preview and a bottom input line.
 Keys: `Enter` submit, `Up/Down` history, `PgUp/PgDn/Home/End` scroll,
 `Ctrl+C` cancel turn / press twice when idle to exit, `Ctrl+D` exit, `Ctrl+L` redraw.
+Typing `/` opens slash-command suggestions: `Up/Down` select, `Tab` complete,
+`Enter` run the selected command, `Esc` dismiss.
 
 Useful REPL commands inside a session:
 

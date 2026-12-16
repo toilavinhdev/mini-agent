@@ -146,4 +146,46 @@ describe("buildScreen", () => {
       expect(visibleWidth(line)).toBe(80);
     }
   });
+
+  it("shows slash-command suggestions above the input with selection marker", () => {
+    const screen = buildScreen(
+      makeState({
+        height: 16,
+        suggestions: {
+          items: [
+            { name: "help", description: "Show this help" },
+            { name: "plan", description: "Toggle plan mode" },
+            { name: "cost", description: "Show cost" },
+          ],
+          selectedIndex: 1,
+        },
+      }),
+    );
+    const text = screen.lines.join("\n");
+    expect(text).toContain("  /help");
+    expect(text).toContain("> /plan");
+    expect(text).toContain("Toggle plan mode");
+    expect(text).toContain("  /cost");
+    expect(screen.lines).toHaveLength(16);
+    for (const line of screen.lines) {
+      expect(visibleWidth(line)).toBe(80);
+    }
+  });
+
+  it("windows tall suggestion lists around the selected item and caps height", () => {
+    const items = Array.from({ length: 12 }, (_, index) => ({
+      name: `cmd${index}`,
+      description: `desc ${index}`,
+    }));
+    const screen = buildScreen(
+      makeState({
+        height: 12,
+        suggestions: { items, selectedIndex: 10 },
+      }),
+    );
+    const text = screen.lines.join("\n");
+    expect(text).toContain("> /cmd10");
+    expect(text).not.toContain("  /cmd0 ");
+    expect(screen.lines).toHaveLength(12);
+  });
 });

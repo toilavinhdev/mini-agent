@@ -20,6 +20,7 @@ import {
   type TuiHeaderState,
   type TuiScreenState,
   type TuiStatusState,
+  type TuiSuggestionsState,
 } from "./screen.js";
 
 export interface TuiAppOptions {
@@ -78,6 +79,8 @@ export class TuiApp {
   private busy = false;
   private closed = false;
   private idleInterrupts = 0;
+  private suggestionIndex = 0;
+  private suggestionsHidden = false;
   private streamLine = "";
   private streamRawText = "";
   private streamStartIndex?: number;
@@ -156,6 +159,66 @@ export class TuiApp {
     };
   }
 
+  /** Danh sách lệnh gợi ý gồm builtin (/help, /exit) và lệnh mở rộng từ CLI. */
+  private allCommands(): Array<{ name: string; description: string }> {
+    const items: Array<{ name: string; description: string }> = [
+      { name: "help", description: "Show this help" },
+      { name: "exit", description: "Exit the agent" },
+    ];
+    const seen = new Set(items.map((item) => item.name));
+    for (const command of this.commands) {
+      if (!seen.has(command.name)) {
+        items.push({ name: command.name, description: command.description });
+        seen.add(command.name);
+      }
+    }
+    return items;
+  }
+
+  /**
+   * Trả danh sách gợi ý `/...` đang khớp với input hiện tại, hoặc null nếu không
+   * phải đang gõ tên lệnh (có khoảng trắng/không bắt đầu bằng `/`) hoặc đã bị Esc ẩn.
+   */
+  private getCommandSuggestions(): TuiSuggestionsState | null {
+    if (this.suggestionsHidden) {
+      return null;
+    }
+    const trimmedStart = this.inputState.value.trimStart();
+    if (!trimmedStart.startsWith("/")) {
+      return null;
+    }
+    const prefix = trimmedStart.slice(1);
+    if (/\s/.test(prefix)) {
+      return null;
+    }
+    const items = this.allCommands().filter((item) =>
+      item.name.toLowerCase().startsWith(prefix.toLowerCase()),
+    );
+    if (items.length === 0) {
+      return null;
+    }
+    return {
+      items,
+      selectedIndex: Math.max(0, Math.min(this.suggestionIndex, items.length - 1)),
+    };
+  }
+
+  /** Di chuyển item đang chọn trong panel gợi ý (vòng tròn). */
+  private moveSuggestion(suggestions: TuiSuggestionsState, delta: number): void {
+    const count = suggestions.items.length;
+    this.suggestionIndex = (suggestions.selectedIndex + delta + count) % count;
+    this.render();
+  }
+
+  /** Gán giá trị input và đặt con trỏ cuối dòng (dùng khi complete lệnh). */
+  private setInputValue(value: string): void {
+    this.inputState = {
+      ...this.inputState,
+      value,
+      cursor: Array.from(value).length,
+    };
+  }
+
   /** Dựng state thuần để giao cho screen builder. */
   private buildScreenState(): TuiScreenState {
     const { width, height } = this.getDimensions();
@@ -167,6 +230,7 @@ export class TuiApp {
       status: this.status,
       input: { value: this.inputState.value, cursor: this.inputState.cursor },
       approval: this.approval,
+      suggestions: this.getCommandSuggestions(),
       scrollOffset: this.scrollOffset,
       spinnerFrame: TUI_SPINNER_FRAMES[this.spinnerIndex] ?? "*",
       color: this.color,
@@ -395,6 +459,8 @@ export class TuiApp {
     const raw = this.inputState.value;
     const trimmed = raw.trim();
     this.inputState = commitInput(this.inputState);
+    this.suggestionIndex = 0;
+    this.suggestionsHidden = false;
     if (trimmed.length === 0) {
       this.render();
       return;
@@ -534,8 +600,50 @@ export class TuiApp {
       return;
     }
 
+    // Khi đang gõ `/...` và có gợi ý: Up/Down chọn, Tab/Enter chấp nhận, Esc ẩn.
+    const activeSuggestions = this.getCommandSuggestions();
+    if (activeSuggestions) {
+      if (key.name === "escape") {
+        this.suggestionsHidden = true;
+        this.render();
+        return;
+      }
+      if (key.name === "up") {
+        this.moveSuggestion(activeSuggestions, -1);
+        return;
+      }
+      if (key.name === "down") {
+        this.moveSuggestion(activeSuggestions, 1);
+        return;
+      }
+      if (key.name === "tab") {
+        const selected = activeSuggestions.items[activeSuggestions.selectedIndex];
+        if (selected) {
+          this.setInputValue(`/${selected.name} `);
+          this.suggestionIndex = 0;
+          this.render();
+        }
+        return;
+      }
+      if (key.name === "return" || key.name === "enter") {
+        const selected = activeSuggestions.items[activeSuggestions.selectedIndex];
+        if (selected) {
+          this.setInputValue(`/${selected.name}`);
+          this.suggestionIndex = 0;
+          void this.submitInput();
+          return;
+        }
+      }
+    }
+
+    const previousValue = this.inputState.value;
     const result = reduceKey(this.inputState, str, key);
     this.inputState = result.state;
+    if (result.state.value !== previousValue) {
+      // Input đổi (gõ/xóa/history) thì mở lại gợi ý và chọn item đầu tiên.
+      this.suggestionIndex = 0;
+      this.suggestionsHidden = false;
+    }
     const action = result.action;
     switch (action.type) {
       case "submit":

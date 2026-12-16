@@ -253,6 +253,9 @@ stdin/stdout không phải TTY thì báo lỗi yêu cầu TTY (non-interactive c
 - **Input**: `readline.emitKeypressEvents` + raw mode: gõ ký tự/UTF-8, Backspace, Enter,
   Up/Down history, Left/Right cursor, Ctrl+C (abort turn / idle lần 2 thoát), Ctrl+D,
   PgUp/PgDn/Home/End cuộn viewport, Ctrl+L redraw; resize (`SIGWINCH`) vẽ lại.
+- **Gợi ý lệnh `/...`**: khi input bắt đầu bằng `/` chưa có khoảng trắng, hiện panel
+  gợi ý lọc theo prefix (builtin + lệnh CLI) phía trên input; Up/Down chọn, Tab complete,
+  Enter chạy lệnh đang chọn, Esc ẩn tới khi input đổi.
 - **Event rendering**: tái dùng `AgentEvent` hiện có; streaming `text_delta` cập nhật buffer,
   `model_start/model_retry/context_compacted/tool_call/tool_result/turn_end` cập nhật
   header/status và viewport; giữ nguyên các formatter/redaction đang có.
@@ -383,11 +386,13 @@ Ký hiệu: `[ ]` chưa làm, `[x]` xong. Mỗi task có tiêu chí nghiệm thu
 | T6.5 | Wiring CLI (`--plan`), reuse session/logger/checkpoint/commands; cleanup terminal khi exit/error | Test wiring với stream giả; manual TTY: chạy demo sửa file, duyệt, rollback, thoát sạch terminal; README cập nhật |
 | T6.6 | Bỏ REPL (`src/ui/repl.ts`, `render.ts`), TUI làm mặc định duy nhất; non-TTY báo lỗi; chuyển command type sang `ui/command.ts` | Test CLI cũ chuyển sang TUI; không còn import/reference REPL; non-TTY reject rõ ràng |
 | T6.7 | Render markdown tối giản sang ANSI trong TUI: heading, list, code fence, quote, rule, table, inline code/bold/italic/link | Test snapshot plain/ANSI; streaming thay raw bằng markdown tại `model_end`; wrap ANSI-aware |
+| T6.8 | Gợi ý lệnh `/...` trong ô input: lọc prefix, panel gợi ý, chọn bằng Up/Down, Tab complete, Enter chạy, Esc ẩn | Test screen panel + filter/navigate/complete/run/dismiss trong TuiApp |
 
 **AC toàn giai đoạn**: `node dist/index.js` chạy TUI trong TTY thật với header/status,
 streaming, tool call/result, permission panel diff, scroll, Ctrl+C, resize; không còn REPL;
 non-TTY báo lỗi; toàn bộ test suite xanh; không thêm runtime dependency; comment tiếng Việt
-theo quy ước. Markdown tối giản hiển thị đúng trong viewport (heading/list/code/table/inline).
+theo quy ước. Markdown tối giản hiển thị đúng trong viewport (heading/list/code/table/inline);
+gõ `/` hiện gợi ý lệnh, chọn/complete/chạy được bằng bàn phím.
 
 ---
 
